@@ -1,0 +1,85 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {armPose,bodyPose,legPose,previewPose,updatePose} from '../public/motion.js'
+const player=()=>({x:0,y:0,z:12,a:Math.PI,move:1,zone:0,emote:0,seat:null})
+function travel(hz) {
+ const p=player(),marks=[]
+ updatePose(p,0)
+ for(let i=1;i<=hz*3;i++){
+  p.z-=3.13/hz
+  updatePose(p,1/hz,marks,1000*i/hz)
+ }
+ return {p,marks}
+}
+test('stride progress and footfalls follow distance, even across different render rates',()=>{
+ const slow=travel(20),fast=travel(120)
+ assert.ok(Math.abs(slow.p.motion.cycle-fast.p.motion.cycle)<1e-8)
+ assert.equal(slow.marks.length,12)
+ assert.equal(slow.marks.length,fast.marks.length)
+ for(let i=1;i<fast.marks.length;i++){
+  const a=fast.marks[i-1],b=fast.marks[i]
+  assert.ok(a.x*b.x<0)
+  assert.ok(Math.abs(a.z-b.z-.84)<.04)
+ }
+})
+test('a blocked player settles without sliding or stamping snow in place',()=>{
+ const {p,marks}=travel(30)
+ const n=marks.length
+ for(let i=0;i<90;i++)updatePose(p,1/30,marks,i*1000/30)
+ assert.equal(p.motion.weight,0)
+ assert.equal(marks.length,n)
+ const q=bodyPose(p,2)
+ assert.equal(legPose(q,-1).z,0)
+ assert.equal(legPose(q,1).z,0)
+})
+test('skaters glide and lean, and never leave prints on ice or cabin floors',()=>{
+ const p=player(),marks=[]
+ p.z=-15
+ updatePose(p,0)
+ for(let i=1;i<=15;i++){
+  p.z-=.14
+  updatePose(p,1/30,marks)
+ }
+ const q=bodyPose(p,1)
+ assert.ok(q.glide>.9&&q.lean>.2)
+ assert.ok(armPose(q,1).hand[0]>.5)
+ assert.equal(marks.length,0)
+ p.zone=1;p.z=0
+ updatePose(p,.02,marks)
+ assert.equal(p.motion.ice,0)
+ for(let i=0;i<20;i++){p.z+=.12;updatePose(p,.04,marks)}
+ assert.equal(marks.length,0)
+})
+test('takeoff, landing, seating and a change of zone have separate transitions',()=>{
+ const p=player(),marks=[]
+ updatePose(p,0)
+ for(let i=1;i<=6;i++){p.y+=.15;p.z-=.14;updatePose(p,.04,marks)}
+ const up=bodyPose(p,.24)
+ assert.ok(up.tuck>.96&&up.rise>0)
+ assert.ok(legPose(up,1).h>.28)
+ for(let i=1;i<=6;i++){p.y=Math.max(0,p.y-.15);p.z-=.14;updatePose(p,.04,marks)}
+ assert.equal(p.motion.land,1)
+ assert.ok(bodyPose(p,.48).hip<.87)
+ p.seat='0-1';p.move=0
+ updatePose(p,.04)
+ assert.ok(p.motion.fold>0&&p.motion.fold<1)
+ for(let i=0;i<25;i++)updatePose(p,.04)
+ const seat=bodyPose(p,1.5)
+ assert.equal(seat.fold,1)
+ assert.ok(legPose(seat,1).z>.4)
+ p.seat=null;p.zone=2;p.z=1.8
+ updatePose(p,.04)
+ assert.equal(p.motion.fold,0)
+ assert.equal(p.motion.land,0)
+})
+test('all preview actions have distinct poses, and turning takes the short path',()=>{
+ const p=player(),frames=new Set()
+ for(let i=0;i<=4;i++){
+  const q=bodyPose({...p,motion:previewPose(i,.14)},.14)
+  frames.add(JSON.stringify([legPose(q,-1),armPose(q,1)]))
+ }
+ assert.equal(frames.size,5)
+ p.a=Math.PI-.06;updatePose(p,0)
+ p.a=-Math.PI+.08;updatePose(p,.033)
+ assert.ok(Math.cos(p.motion.angle)<-.99)
+})

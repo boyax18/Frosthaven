@@ -1,0 +1,27 @@
+# Everglow Christmas Park
+
+This is a standalone copy of the version 10 game. It includes the 3D park, avatar editor and textures, multiplayer rooms, overhead text chat and ice racing. The original project ID and live database are excluded. This copy runs its own rooms, separate from the published ChatGPT park. Voice chat is absent in this version.
+
+## Run on your computer
+
+Use Node.js 24.x (tested on 24.24.0). Open a terminal in the folder containing package.json. Keep the hidden .openai folder when copying the project. Its generic hosting.json file is used by the build. No external packages are required.
+
+```sh
+npm run build
+npm test
+npm start
+```
+
+Open [the local game](http://localhost:4173) in two tabs. Enter different names and join the same room. Send a message from one tab and check the other. The provided WebAssembly file is ready to use. Its C source and optional rebuild script are in src/.
+
+## Deploy from GitHub to Render
+
+1. In the [Render dashboard](https://dashboard.render.com/), create a Blueprint and connect boyax18/Everflow-Park on main. Keep render.yaml at the repository root.
+2. Review the single free Node web service, then apply the Blueprint. If you prefer a manual Web Service, set NODE_VERSION to 24.24.0, use `npm run build && npm test` to build and `npm start` to start. The server uses the port Render assigns.
+3. Open the generated HTTPS address and check that two browsers can join the same room, chat and race. Share that URL for this separate park.
+
+Keep one server instance. The Node server uses the game's HTTP multiplayer fallback. WebSocket upgrades in the original worker require a compatible worker host. The room limit is 50 players. Test your host under load before scheduling a full event.
+
+By default, SQLite runs in memory. A restart clears sessions, messages, reports and race state. Free instances can spin down when idle. For persistent storage, mount a persistent disk on a plan that supports it and set PARK_DB to a SQLite file on that mount. Keep the database out of Git.
+
+[Render web services](https://render.com/docs/web-services) · [Blueprint settings](https://render.com/docs/blueprint-spec) · [Free service limits](https://render.com/docs/free)

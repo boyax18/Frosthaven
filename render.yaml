@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: everflow-park
+    runtime: node
+    plan: free
+    buildCommand: npm run build && npm test
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "24.24.0"
