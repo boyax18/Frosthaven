@@ -6,6 +6,7 @@ import {orbit,ease} from './camera.js'
 import './icons.js'
 import {ParkSession} from './network.js'
 import {build,liveMesh,palette,cabinObstacles,cabinSeats} from './world.js'
+import {paintSign,hitsSign,present,message} from './gifts.js'
 import {renderer} from './renderer.js'
 const $=s=>document.getElementById(s),canvas=$('park'),sky=$('sky'),flakes=$('flakes')
 const {cos,sin,PI,max,min,hypot}=Math,T=2*PI,clamp=(x,a,b)=>max(a,min(b,x))
@@ -250,6 +251,7 @@ function stop(){
 function unlock(){if(document.pointerLockElement)document.exitPointerLock();stop()}
 function close(){
  if(panel==='dress'){turntable=0;frameFace(false);if(playingPark)setPreview(0);if(savedView)[yaw,pitch,lens,targetYaw,targetPitch]=savedView}
+ $('dialog').classList.remove('giftDialog')
  panel='';$('dialog').hidden=true;body.classList.remove('dressing');$('chatbox').hidden=true;body.classList.remove('typing');$('say').blur()
  dirty=true
 }
@@ -582,6 +584,16 @@ const race=createRacing({me,net:()=>net,names:()=>others,panel:()=>panel,dialog,
    fast:!!(sprint||k('ShiftLeft')||k('ShiftRight'))}
  }
 })
+let giftQR=null
+function showGift(){
+ if(!giftQR||panel||!playingPark||me.zone||photo||race.active())return
+ const p=dialog('gift','Holiday gifts')
+ el(p,'p',message)
+ giftQR.alt='InstaPay QR code for an optional gift'
+ p.append(giftQR)
+ $('dialog').classList.add('giftDialog')
+ $('close').focus({preventScroll:true})
+}
 function prompt(){
  if(race.active()||panel==='races'){$('interact').hidden=true;action=null;return}
  let best=null,score=Infinity
@@ -608,6 +620,7 @@ function prompt(){
    near(-1.7,2.82,1.66,cabin.on?'Turn lights off':'Turn lights on',()=>emit('switch','',{choice:+!cabin.on}))
    near(3,2.27,1.63,playing?'Stop music':'Play music',()=>$('music').click())
   }else{
+   if(giftQR&&!photo)near(present.x,present.z,2.3,'View gift QR',showGift)
    near(-6.4,-34.4,4.8,race.queued()?'Leave race queue':'Race registration',race.queued()?race.unqueue:race.open)
    for(const x of [-6,6])near(x,-19.65,2.2,'Ice Race arena',race.open)
    for(let d of world.doors)near(d.x,d.z,2.38,'Enter cabin '+d.id,()=>portal(d,true))
@@ -847,6 +860,17 @@ function effects(dt,t){
   if(treeUntil>t)burst()
  }
  if(!showcase()&&!me.zone&&!reduced){
+  const gx=present.x-cam[0],gz=cam[2]-present.z
+  if(hypot(gx,gz)<11&&gx*.417+gz*.909>.4){
+   for(let j=0;j<5;j++){
+    const phase=(t*.00058+j*.37)%1
+    const p=project(gx+.55*cos(j*2.71),.42+phase*.62-cam[1],gz-.23,F,W,H)
+    if(!p)continue
+    const r=min(8,p[2]*.042)*sin(PI*phase)
+    const x=p[0]*fxW/W,y=p[1]*fxH/H
+    fx.fillStyle='#ffe498';fx.fillRect(x-r,y-1,2*r,2);fx.fillRect(x-1,y-r,2,2*r)
+   }
+  }
   for(let player of [me,...others.values()]){
    if(player.zone||player===me&&!third||hypot(player.x-cam[0],player.z-cam[2])>7.1)continue
    const phase=(t*.00034+abs(player.x)*.53)%1
@@ -1017,7 +1041,14 @@ canvas.onpointermove=e=>{
 }
 canvas.onpointerup=e=>{
  if(!drag||e.pointerId!==drag[0])return
- if(!showcase()&&!photo&&drag[3]<4&&e.pointerType==='mouse'&&canvas.requestPointerLock){
+ const tap=drag[3]<(e.pointerType==='touch'?9:4)
+ if(tap&&giftQR&&playingPark&&!panel&&!photo&&!me.zone&&!race.active()){
+  const rect=canvas.getBoundingClientRect()
+  const dx=((e.clientX-rect.left)/rect.width-.5)*W/F
+  const dy=(.5-(e.clientY-rect.top)/rect.height)*H/F
+  if(hitsSign(cam,rot,dx,dy)){drag=null;showGift();return}
+ }
+ if(!panel&&!showcase()&&!photo&&tap&&e.pointerType==='mouse'&&canvas.requestPointerLock){
   try{canvas.requestPointerLock()?.catch(()=>{})}catch{}
  }
  drag=null
@@ -1044,7 +1075,8 @@ $('sprint').onclick=()=>{$('sprint').setAttribute('aria-pressed',sprint=!sprint)
 window.onresize=resize
 async function init(){
  $('meter').hidden=!metrics
- world=build();engine=await renderer(canvas,sky,world);resize();render(false,0)
+ world=build();giftQR=await paintSign(world.atlas)
+ engine=await renderer(canvas,sky,world);resize();render(false,0)
  $('load').hidden=true;$('directRace').disabled=$('join').disabled=false;requestAnimationFrame(animate)
 }
 requestAnimationFrame(()=>requestAnimationFrame(()=>init().catch(e=>{$('load').textContent='Could not load the park. Please reload.';console.error(e.message,e.stack)})))

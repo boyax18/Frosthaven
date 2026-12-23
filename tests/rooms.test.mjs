@@ -14,7 +14,7 @@ function fixture(){
 }
 const tick=()=>new Promise(r=>setTimeout(r,120))
 test('built Worker serves client and WebAssembly locally',async()=>{
- for(let path of ['/','/park.js','/camera.js','/motion.js','/character.js','/identity.js','/face.js','/shadow.js','/alpine.webp','/complexions.webp','/tailoring.webp','/world.js','/arena.js','/track.js','/racing.js','/icons.js','/network.js','/materials.js','/style.css','/renderer.js','/park.wasm']){
+ for(let path of ['/','/park.js','/camera.js','/motion.js','/character.js','/identity.js','/face.js','/shadow.js','/gift.webp','/alpine.webp','/complexions.webp','/tailoring.webp','/world.js','/arena.js','/track.js','/racing.js','/icons.js','/network.js','/materials.js','/style.css','/renderer.js','/park.wasm']){
   let resp=await worker.fetch(new Request('https://example.test'+path),{})
   assert.equal(resp.status,200);let bytes=await resp.arrayBuffer();assert.ok(bytes.byteLength>0)
   if(path.endsWith('.webp')){assert.equal(resp.headers.get('content-type'),'image/webp');assert.equal(Buffer.from(bytes,8,4).toString(),'WEBP')}
@@ -104,7 +104,9 @@ test('the release resolves all imports, including WebAssembly, under the same as
  }
  await check(entry)
  await check(new URL(html.match(/href="([^"]+\.css)"/)[1],root))
- assert.equal(seen.size,20)
+ assert.ok(seen.has(new URL('./gifts.js',entry).href))
+ assert.ok(seen.has(new URL('./gift.webp',entry).href))
+ assert.equal(seen.size,22)
 })
 test('winter selections and the snowball throw survive a compact multiplayer update',async()=>{
  const {palette}=await import('../public/world.js')

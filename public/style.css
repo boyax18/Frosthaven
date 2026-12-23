@@ -300,3 +300,20 @@ body.typing footer,body.typing #toolbox{display:none}
 #dialog.closet .items .label:first-child{margin-top:2px}
 .closet .items{overscroll-behavior:contain}
 @media(max-height:810px){.faceGrid{gap:5px}#dialog.closet .items .label{margin:7px 0 4px}}
+
+#dialog.giftDialog:not(.closet){
+ left:50%;top:50%;bottom:auto;transform:translate(-50%,-50%);
+ width:min(94vw,666px);max-height:96dvh;padding:clamp(12px,3vmin,24px);
+ background:linear-gradient(155deg,#104c40,#062a29);border:2px solid #e2b974;
+ box-shadow:0 0 0 100vmax #020c1aca,0 12px 44px #0008;
+}
+#dialog.giftDialog h2{color:#ffe4a3;font-family:Georgia,serif}
+.giftDialog #content{text-align:center}
+.giftDialog #content p{font-size:clamp(14px,3vmin,20px);margin:8px 0 15px;color:#fff6dc}
+.giftDialog img{width:min(100%,calc(96dvh - 160px));height:auto;display:block;margin:auto;background:white;user-select:auto}
+@media(max-height:490px) and (orientation:landscape){
+ #dialog.giftDialog:not(.closet){width:min(94vw,730px);padding:12px}
+ .giftDialog #content{display:flex;align-items:center;justify-content:space-evenly;gap:18px}
+ .giftDialog #content p{max-width:35%;font-size:clamp(16px,3vw,24px)}
+ .giftDialog img{width:min(50%,calc(96dvh - 86px));margin:0}
+}

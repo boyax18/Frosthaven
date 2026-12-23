@@ -1,4 +1,5 @@
 import {eyeColors,faceNames,builds,shapeOf,stature} from './identity.js'
+import {giftStand} from './gifts.js'
 import {arena} from './arena.js'
 import {racingIce,podiumFloor} from './track.js'
 import {beginShadows,projectShadow,shadowMesh} from './shadow.js'
@@ -97,7 +98,8 @@ function spruce(x,z,h,hero=false){
    quad(lo,next(0,0,r*.58),next(0,min(reach,h-y),r*.23),hi,mul([9,32,29],k))
    let start=min(h-y,reach*(hero?1:.84)),end=R(-.24,.17)*thick
    let c=hero?mul([169,221,189],k):mul([136,166,210],k)
-   let tex=(hero?5:9)+floor(rnd()*4)
+   // Reserve the fourth snowy spruce tile for the gift billboard.
+   let tex=(hero?5:9)+floor(rnd()*(hero?4:3))
    let A=pt(-wide*.58,start,root),B=pt(-wide*.62,end,tip),C=pt(wide*.62,end,tip),D=pt(wide*.58,start,root)
    quad(A,B,C,D,c,tex)
    let droop=wide*(hero?.52:.66)
@@ -372,7 +374,7 @@ export function build(){
     spruce(u,v,R(6.8,10))
    }
   }
-  if(k===0)snowman(4.65,5.76)
+  if(k===0)snowman(6.26,7.4)
   if(k!==1)bench(...xz(f(-5.18,0,5.89)),a+.65)
   let [x,,z]=f(0,0,26.5)
   lodge(x,z,a+PI)
@@ -406,6 +408,7 @@ export function build(){
   box(p(mid,.961),1.674,.065,.11,ice,mid,1)
   if(j%2===0)glow(p(a,1.25),[336,191,67],.47)
  }
+ giftStand({local,box,beam,sphere,quad,glow,pool,shade,obstacles})
  path()
  attractions()
  beyondPond=true

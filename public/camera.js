@@ -19,9 +19,9 @@ export function orbit(player,world,view,dt,previous){
  function blocked(u,v){
   if(zone)return abs(u)>3.55||abs(v)>3.07||abs(u)<1.26&&v<-2.36||hypot(u+3,v+2.7)<.76
   if(hypot(u,v)>23.3&&v>-19)return true
-  for(const [i,j,w,d,a] of world.obstacles){
+  for(const [i,j,w,d,a,tall] of world.obstacles){
    if(d){
-    if(w<=1.6)continue
+    if(w<=1.6&&!tall)continue
     if(abs((u-i)*cos(a)-(v-j)*sin(a))<w+.145&&abs((u-i)*sin(a)+(v-j)*cos(a))<d+.145)return true
    }else if((i*i+j*j===0||w>.29)&&(u-i)**2+(v-j)**2<(w+.12)**2)return true
   }
