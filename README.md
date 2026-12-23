@@ -4,7 +4,7 @@ This is a standalone copy of the version 10 game. It includes the 3D park, avata
 
 ## Run on your computer
 
-Use Node.js 24.x (tested on 24.24.0). Open a terminal in the folder containing package.json. Keep the hidden .openai folder when copying the project. Its generic hosting.json file is used by the build. No external packages are required.
+Use Node.js 24.x (tested on 24.24.0). Open a terminal in the folder containing package.json. Keep the hidden .openai folder when copying the project. Its generic hosting.json file is used by the build. The build installs the locked WebSocket dependency with npm ci.
 
 ```sh
 npm run build
@@ -20,7 +20,7 @@ Open [the local game](http://localhost:4173) in two tabs. Enter different names 
 2. Review the single free Node web service, then apply the Blueprint. If you prefer a manual Web Service, set NODE_VERSION to 24.24.0, use `npm run build && npm test` to build and `npm start` to start. The server uses the port Render assigns.
 3. Open the generated HTTPS address and check that two browsers can join the same room, chat and race. Share that URL for this separate park.
 
-Keep one server instance. The Node server uses the game's HTTP multiplayer fallback. WebSocket upgrades in the original worker require a compatible worker host. The room limit is 50 players. Test your host under load before scheduling a full event.
+Keep one server instance. The Node server streams movement to other authenticated players in the same room via /api/live. HTTP sync remains available if the connection drops. Enable the FPS and ping display in Settings to check the connection. The room limit is 50 players. Test your host under load before scheduling a full event.
 
 By default, SQLite runs in memory. A restart clears sessions, messages, reports and race state. Free instances can spin down when idle. For persistent storage, mount a persistent disk on a plan that supports it and set PARK_DB to a SQLite file on that mount. Keep the database out of Git.
 

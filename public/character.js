@@ -1,4 +1,4 @@
-import {sculpt,sweptHair} from './face.js'
+import {sculpt,sweptHair,distantFace} from './face.js'
 import {shapeOf} from './identity.js'
 // Original full-body characters. All distances are in metres in the player's
 // right/up/forward frame. Ring sections share vertices across moving joints.
@@ -31,6 +31,10 @@ function modeler({vertex},p,scene,light){
  const half=unit(add(key,view))
  const lamp=unit([-light[0],.82,-light[1]])
  const illuminate=(normal,color,amount,m)=>{
+  if(p.distant){
+   const k=(.63+.39*max(0,dot(normal,key))+.09*normal[1])*amount
+   return mul(color,k)
+  }
   const skin=m===14||m===15||m===28||m===29,hair=m===20||m===31
   const front=max(0,dot(normal,key)),edge=max(0,dot(normal,rim)),sky=max(-.5,normal[1])
   const grazing=1-min(1,abs(dot(normal,view)))
@@ -51,8 +55,12 @@ function modeler({vertex},p,scene,light){
  }
  // Each sample is [world position, u, v, ambient occlusion, optional tint].
  function shell(n,rows,material,tint,sample){
+  // Retain the original material seams and end caps at the lower sample rate.
+  const compact=p.economy&&!p.distant
+  if(compact&&n>=8)n=typeof material==='function'?max(8,4*Math.round(n*.16)):max(6,2*Math.round(n*.3))
   const grid=[],arc=circle(n)
   for(let j=0;j<rows.length;j++){
+   if(compact&&rows.length>9&&j%2&&j<rows.length-1)continue
    const row=[]
    for(let i=0;i<=n;i++){
     const [s,c,u]=arc[i]
@@ -531,6 +539,7 @@ export function character(p,time,scene,light,tools){
   const forward=(shape.belly-1)*.047*bell((y-.156)/.169,0)*(1-.65*pose.fold)
   return body(x*mix(w,shape.neck,collar),y,z*mix(d,shape.neck,collar)+forward)
  }
+ if(p.distant)return distantGuest(ctx,fit,body,h,f,a)
  if(!scene.icon){
   for(const side of sides)legs(ctx,side,f,hip,a)
   ctx.form(fit,[[-.085,.135,.096,-.017],[-.047,.172,.127,-.012],[.065,.17,.123]],ctx.pants,13,16)
@@ -540,4 +549,62 @@ export function character(p,time,scene,light,tools){
  const face=faceIndex===8?portrait(ctx,h):sculpt(ctx,h)
  ctx.form((x,y,z)=>fit(x*(cut===3?.75:1),y,z*(cut===3?.74:1)),[[.492,.09,.077],[.538,.083,.071],[.578,.065,.065,.013,0,.82],[.612,.048,.053,.014,0,.79],[.653,.045,.052,.014,0,.67],[.716,.054,.057,.007,0,.58]],mul(face,.92),0,18)
  hairAndHat(ctx,h)
+}
+
+// Use the same rig and dimensions as the close model. A single tube through
+// each elbow and knee stays closed during gestures, skating and sitting.
+function distantGuest(ctx,fit,body,h,f,a){
+ const {pose,shape,girl,cut,jacket,pants,leather,hair,style,hat,accessory,trim,handTone,form,tube,shell,sphere,beam,local}=ctx
+ const alpine=cut===3,down=cut===0
+ const original=alpine&&ctx.p.outfit[4]===girl
+ const cloth=original?(girl?[41,66,77]:[151,28,42]):jacket
+ const hem=(cut===1?-.192:alpine?(girl?-.162:-.012):-.086)+pose.fold*.11
+ const width=(girl?.91:1)*(down||cut===1?1.1:1)
+ const w=(x,y,z)=>fit(x*width,y,z)
+ form(w,[[hem,.23,.181],[.15,.17,.13],[.4,.2,.14],[.48,.191,.123],[.536,.086,.082]],mul(cloth,1.25),21,10)
+ form(fit,[[.51,.074,.072],[.63,.055,.061,.016],[.7,.054,.06]],handTone,0,7)
+ form(fit,[[.498,.113,.107],[accessory===0?.6:.568,.092,.092]],accessory===0||alpine?trim:cloth,21,8)
+ if(accessory===4||accessory===2){
+  const r=accessory===4?.15:.105
+  form((x,y,z)=>body(x+(accessory===4?0:.186),y,z-.144),[[.054,r*.7,.063],[.119,r,.087],[.34,r,.072],[.388,r*.41,.023]],trim,22,7)
+ }
+ if(accessory===1)for(const s of sides)sphere(fit(s*.048,.491,.118),.044,trim,5)
+ for(const s of sides){
+  const l=legPose(pose,s)
+  const ankle=f(l.x*.87*(1+(shape.hip-1)*.49),l.h,l.z)
+  const knee=f(l.kneeX*(1+(shape.thigh-1)*.68),l.kneeY,l.kneeZ)
+  const hip=f(s*.086*shape.hip+pose.sway*.89,pose.hip,.004)
+  const k=.069*shape.calf,r=.085*shape.thigh
+  tube([[lerp(ankle,knee,.2),k],[lerp(ankle,knee,.56),k,.08],[knee,k,.076],[hip,r,r*1.1],[add(hip,[0,.056,0]),r*.87]],mul(pants,1.55),19,7)
+  const base=local(...ankle,a+l.turn),up=unit(sub(knee,ankle))
+  const boot=(x,y,z)=>y<0?base(x,y,z):add(base(x,0,z),mul(up,y))
+  form(boot,[[-.118,0,0,.05],[-.118,.068,.145,.05],[-.055,.075,.142,.05],[.028,.072,.094],[.118,.078,.084],[.12,.054,.052]],mul(leather,1.35),22,7)
+  const arm=armPose(pose,s),span=shape.shoulder*(girl?.912:1)
+  const point=([x,y,z])=>body(x*span+s*(shape.waist-1)*.104,y,z)
+  const elbow=point(arm.elbow),wrist=point(arm.hand)
+  const scale=shape.arm*(down?1:.845)
+  tube([[wrist,.05*scale],[elbow,.07*scale],[body(s*.19*span,.438,0),.085*scale],[body(s*.17*span,.493,0),.059*scale],[body(s*.122*span,.509,0),.016]],mul(cloth,1.25),21,7)
+  const tip=add(wrist,mul(unit(sub(wrist,elbow)),.14))
+  tube([[tip,.014],[lerp(tip,wrist,.5),.045],[wrist,.04]],alpine?handTone:leather,0,5)
+ }
+ distantFace(ctx,h)
+ shell(10,[0,.47,.78,1],20,mul(hair,1.32),(t,s,c,u)=>{
+  const edge=-.085+.155*clamp(c*1.5+.24)-.018*s,y=mix(edge,.147,t)
+  const radius=sqrt(max(0,1-(max(0,y-.025)/.122)**2))
+  return [h(s*.097*radius,y,c*.123*radius-.009),u,1-t]
+ })
+ if(style===1||style===2)form(h,[[style===1?-.335:-.142,.084,.04,-.124],[-.062,.114,.08,-.06],[.072,.083,.069,-.051]],mul(hair,1.25),20,8)
+ if(style===4||style===5)for(const s of style===4?sides:[0]){
+  tube([[h(s*.117,-.303,-.116),.016],[h(s*.11,-.167,-.144),.044],[h(s*.059,.017,-.075),.054]],hair,20,6)
+ }
+ if(hat<2){
+  form(h,[[.04,.107,.132],[.102,.1,.12],[.176,.016,.019,-.034]],hat?burgundy:jacket,21,9)
+  sphere(h(0,.18,-.034),.035,cream,5)
+ }else for(const s of sides){
+  if(hat===2)sphere(h(s*.095,-.017,0),.054,trim,5)
+  if(hat===4){
+   beam(h(.057*s,.085,0),h(.132*s,.232,0),.013,brass)
+   beam(h(.094*s,.161,0),h(.079*s,.208,0),.008,brass)
+  }
+ }
 }

@@ -162,3 +162,12 @@ export function sweptHair(ctx,h){
   })
  }
 }
+
+// Preserve the face atlas at a distance without building individual eyelids.
+export function distantFace({girl,skin,shell},h){
+ shell(10,profile.filter((_,i)=>i%2===0),28+girl,pigment[skin],([y,w,front,back],s,c)=>{
+  const x=s*w,z=(front+back+(front-back)*c)*.5
+  const [u,v]=coords(girl,c>0?x:Math.sign(s)*114,min(y,89))
+  return [h(x*.001,y*.001,z*.001),u,v]
+ })
+}

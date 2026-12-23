@@ -196,3 +196,17 @@ test('all three builds change silhouette and stay grounded in each winter outfit
   assert.ok(widths[0]<widths[1]&&widths[1]<widths[2])
  }
 })
+
+test('crowd models retain faces, textured clothing and shoes at a smaller triangle count',()=>{
+ const scene={zone:0,portrait:true,balls:[],eye:[0,1.5,16]}
+ for(const [i,outfit] of defaults.entries()){
+  const p={x:0,y:0,z:0,a:0,zone:0,outfit,move:1,full:false,economy:true}
+  const near=liveMesh([p],scene,1).length
+  const far=liveMesh([{...p,distant:true}],scene,1)
+  assert.ok(far.every(Number.isFinite))
+  assert.ok(far.length<near/3)
+  const ids=new Set()
+  for(let k=8;k<far.length;k+=9)ids.add(far[k])
+  for(const id of [28+i,20,21,19,22])assert.ok(ids.has(id))
+ }
+})

@@ -1,5 +1,5 @@
 // Each socket is bound to a guest and a room. D1 keeps separate Workers in sync.
-export function serveGuest(socket,db,api){
+export function serveGuest(socket,db,api,onSync){
  let bound,previous=new Map(),busy=false
  socket.addEventListener('message',async ({data})=>{
   if(busy||typeof data!=='string'||data.length>4096)return socket.close(1008,'Invalid frame')
@@ -13,6 +13,8 @@ export function serveGuest(socket,db,api){
    const state=await response.json()
    if(response.ok){
     bound=identity
+    // Only relay the validated pose returned by the room API.
+    const own=state.guests.find(row=>row[0]===body.id)
     const next=new Map(),delta=[]
     for(const row of state.guests){
      const key=row[0],packed=JSON.stringify(row)
@@ -21,6 +23,7 @@ export function serveGuest(socket,db,api){
     }
     state.left=Array.from(previous.keys()).filter(id=>!next.has(id))
     state.guests=delta;previous=next
+    if(own)onSync?.(body.room,own,body.stream===true,next)
    }
    socket.send(JSON.stringify({code:response.status,state}))
   }catch{socket.close(1011,'Session interrupted')}

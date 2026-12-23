@@ -123,3 +123,32 @@ export function armPose(q,s){
  }
  return {elbow,hand}
 }
+
+// Keep the last two distinct poses. A roster refresh can repeat a streamed
+// pose, so it must not restart prediction or animation.
+export function receivePose(old,p,now){
+ const reset=!old||old.zone!==p.zone||old.seat!==p.seat||hypot(old.x-p.x,old.z-p.z)>4
+ const g=reset?{...p}:old,prev=g.target
+ if(prev&&p.seen<prev.seen)return old
+ const elapsed=prev?((p.seen-prev.seen)||(now-g.arrived))*.001:0
+ if(!prev||prev.x!==p.x||prev.z!==p.z||prev.move!==p.move){
+  const valid=prev?.move&&p.move&&!p.seat&&elapsed>.025&&elapsed<.52
+  const dx=valid?p.x-prev.x:0,dz=valid?p.z-prev.z:0
+  const speed=valid?min(1/elapsed,12/max(.001,hypot(dx,dz))):0
+  g.vx=dx*speed;g.vz=dz*speed;g.arrived=now
+ }
+ g.target=p
+ Object.assign(g,{outfit:p.outfit,move:p.move,seat:p.seat,emote:p.emote})
+ return g
+}
+export function advancePose(g,dt,now){
+ const p=g.target
+ // Extrapolate only briefly, so a dropped connection cannot cause skating.
+ const lead=min(.18,max(0,(now-g.arrived)*.001))
+ const turn=atan2(sin(p.a-g.a),cos(p.a-g.a))
+ const x=blend(g.x,p.x+lead*g.vx,16,dt),z=blend(g.z,p.z+lead*g.vz,16,dt)
+ const y=blend(g.y,p.y,19,dt),a=abs(turn)<.002?p.a:g.a+turn*(1-exp(-22*dt))
+ if(x===g.x&&y===g.y&&z===g.z&&a===g.a)return false
+ g.x=x;g.y=y;g.z=z;g.a=a
+ return true
+}

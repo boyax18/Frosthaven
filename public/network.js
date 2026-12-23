@@ -1,27 +1,41 @@
+function guest([id,name,zone,x,y,z,a,move,emote,seat,code,seen]){
+ return {id,name,zone,x,y,z,a,move,emote,seat,outfit:Array.from(code,Number),seen}
+}
 export class ParkSession {
- constructor({room,state,onEvent,onStatus,onPlayers,onBusy,onError,onRenew,raceInput,onRace}){
-  Object.assign(this,{room,state,onEvent,onStatus,onPlayers,onBusy,onError,onRenew,raceInput,onRace})
+ constructor({room,state,onEvent,onStatus,onPlayers,onPose,onBusy,onError,onRenew,raceInput,onRace}){
+  Object.assign(this,{room,state,onEvent,onStatus,onPlayers,onPose,onBusy,onError,onRenew,raceInput,onRace})
   this.out=[];this.last=0;this.clock=0;this.first=true;this.active=false;this.ids=new Set()
  }
  connect(){
   this.socket?.close()
-  if(typeof WebSocket==='undefined'||location.protocol!=='https:')return
+  this.live=false;this.retryAt=Date.now()+15000
+  if(typeof WebSocket==='undefined')return
+  const secure=location.protocol==='https:'
+  if(!secure&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname))return
   try{
-   const ws=new WebSocket('wss://'+location.host+'/api/live')
+   const ws=new WebSocket((secure?'wss://':'ws://')+location.host+'/api/live')
    const known=new Map()
    this.socket=ws
    const stop=()=>{
     if(ws!==this.socket)return
-    this.socket=null
+    this.socket=null;this.live=false;this.retryAt=Date.now()+5000
     this.pending?.reject(new Error('Disconnected'))
     this.pending=null
     if(ws.readyState<2)ws.close()
    }
    ws.onclose=ws.onerror=stop
    ws.onmessage=({data})=>{
-    if(ws!==this.socket||!this.pending)return
+    if(ws!==this.socket||!this.active&&!this.pending)return
     try{
-     const {code,state}=JSON.parse(data)
+     const {code,state,pose}=JSON.parse(data)
+     if(pose){
+      if(known.has(pose[0])){
+       known.set(pose[0],pose)
+       this.onPose?.(guest(pose))
+      }
+      return
+     }
+     if(!this.pending)return
      const {resolve,reject}=this.pending
      if(code!==200)reject(Object.assign(new Error(state.error),{code}))
      else{
@@ -33,7 +47,6 @@ export class ParkSession {
      this.pending=null
     }catch{stop()}
    }
-   ws.addEventListener('close',()=>{if(!this.socket)this.live=false})
   }catch{this.socket=null}
  }
  async request(op,extra={}){
@@ -49,7 +62,7 @@ export class ParkSession {
     })
    }catch(e){
     if(e.code)throw e
-    this.socket=null;this.pending=null;this.live=false
+    this.socket=null;this.pending=null;this.live=false;this.retryAt=Date.now()+5000
     ws.close()
     // Reconnect through HTTP. Do not submit an unacknowledged chat twice.
     if(extra.msg){this.out.shift();this.onError('Connection lost. Check chat history before resending.');throw e}
@@ -69,7 +82,12 @@ export class ParkSession {
  }
  race(action){if(this.active&&!this.command){this.command=action;this.poke()}}
  send(msg){if(!this.active)return;if(this.out.length<3)this.out.push(msg);this.poke()}
- poke(){if(!this.busy&&this.active){clearTimeout(this.timer);this.timer=setTimeout(()=>this.sync(),Math.max(12,this.readyAt-Date.now()))}}
+ poke(){
+  if(!this.active)return
+  if(this.busy){this.urgent=true;return}
+  clearTimeout(this.timer)
+  this.timer=setTimeout(()=>this.sync(),Math.max(12,this.readyAt-Date.now()))
+ }
  now(){return Date.now()+this.clock}
  async sync(){
   if(!this.active||this.busy)return
@@ -77,7 +95,10 @@ export class ParkSession {
   let delay=550
   const msg=this.out[0],race=this.command,skate=this.raceInput?.()
   try{
-   let start=Date.now(),d=await this.request('sync',{compact:true,state:this.state(),last:this.last,first:this.first,msg,race,skate})
+   const start=Date.now()
+   if(!this.socket&&start>=this.retryAt)this.connect()
+   this.readyAt=start+115
+   const d=await this.request('sync',{compact:true,stream:true,state:this.state(),last:this.last,first:this.first,msg,race,skate})
    if(!this.active)return
    this.ping=Math.max(0,Date.now()-start)
    this.clock=d.now-(start+Date.now())/2
@@ -86,7 +107,7 @@ export class ParkSession {
    if(d.error)this.onError(d.error)
    if(d.occupied)this.onBusy()
    this.first=false;this.onStatus('')
-   const guests=d.guests.map(([id,name,zone,x,y,z,a,move,emote,seat,code])=>({id,name,zone,x,y,z,a,move,emote,seat,outfit:Array.from(code,Number)}))
+   const guests=d.guests.map(guest)
    this.onPlayers(guests)
    this.onRace?.(d.heat,race,d.error)
    for(let event of [...d.shared,...d.events]){
@@ -96,19 +117,22 @@ export class ParkSession {
    if(d.events.length)this.last=d.events.at(-1).seq
    if(this.ids.size>480)this.ids=new Set([...this.ids].slice(-220))
    const active=guests.some(g=>g.move||g.emote||g.y)
-   const interval=skate||d.heat?.start&&!d.heat.until?170:d.heat?.lock?320:guests.length===1?1200:active?(guests.length>24?(this.live?310:390):(this.live?165:245)):600
-   delay=Math.max(115,interval-(Date.now()-start))
+   const crowded=guests.length>24
+   const cadence=this.live?(crowded?165:125):(crowded?270:185)
+   const interval=skate||d.heat?.start&&!d.heat.until?cadence:d.heat?.lock?320:guests.length===1?900:active?cadence:450
+   // Count the round trip toward the interval. Send changes queued in flight promptly.
+   delay=Math.max(12,(this.urgent?115:interval)-(Date.now()-start))
    if(msg?.kind==='report'&&!d.error)this.onError('Report saved for review.')
   }catch(e){
    if(!this.active)return
    if(e.code===401){
     try{await this.join(this.name);this.onRenew(this.id);this.onStatus('Rejoined the park');delay=220}
     catch{this.onStatus('Trying to rejoin…');delay=2400}
-   }else if(e.code===429)delay=190
+   }else if(e.code===429)delay=115
    else{this.onStatus('Reconnecting…');delay=2100}
   }finally{
-   this.busy=false
-   if(this.active)this.timer=setTimeout(()=>this.sync(),document.hidden?6000:this.out.length||this.command?Math.max(120,Math.min(delay,230)):delay)
+   this.busy=false;this.urgent=false
+   if(this.active)this.timer=setTimeout(()=>this.sync(),document.hidden?6000:this.out.length||this.command?Math.max(this.readyAt-Date.now(),Math.min(delay,230)):delay)
   }
  }
  leave(){

@@ -1,7 +1,7 @@
 import {defaults as presets,restored,faceNames,stature} from './identity.js'
 import {createRacing} from './racing.js'
 import {scoreboard} from './arena.js'
-import {previewPose,updatePose,onRink} from './motion.js'
+import {previewPose,updatePose,onRink,receivePose,advancePose} from './motion.js'
 import {orbit,ease} from './camera.js'
 import './icons.js'
 import {ParkSession} from './network.js'
@@ -154,17 +154,20 @@ let homes=Array.from({length:9},(_,id)=>({style:id%4,on:true})),recent='',seatOr
 let noticeTimer
 function toast(s){$('notice').textContent=s;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').textContent='',3100)}
 function state(){let {x,y,z,a,move,seat,emote,zone,outfit}=me;return race.snapshot({x,y,z,a,move,seat,emote,zone,outfit})}
+function guestPose(p){
+ const old=others.get(p.id),prev=old?.target
+ const q=receivePose(old,p,performance.now())
+ if(old!==q||prev.x!==p.x||prev.z!==p.z||prev.y!==p.y||prev.a!==p.a||prev.move!==p.move||prev.emote!==p.emote||p.outfit.some((n,i)=>n!==prev.outfit[i]))dirty=true
+ return q
+}
+function streamedPose(p){
+ if(others.has(p.id)&&!blocked.has(p.id))others.set(p.id,guestPose(p))
+}
 function guests(list){
  let next=new Map()
  for(let p of list){
   if(p.id===me.id||blocked.has(p.id))continue
-  let old=others.get(p.id)
-  let q=old&&old.zone===p.zone&&hypot(old.x-p.x,old.z-p.z)<4?old:{...p}
-  const prev=q.target
-  let changed=!prev||prev.x!==p.x||prev.z!==p.z||prev.y!==p.y||prev.a!==p.a||prev.move!==p.move||prev.emote!==p.emote||prev.seat!==p.seat||p.outfit.some((n,i)=>n!==prev.outfit[i])
-  q.target=p
-  if(changed){Object.assign(q,{outfit:p.outfit,move:p.move,seat:p.seat,emote:p.emote});dirty=true}
-  next.set(p.id,q)
+  next.set(p.id,guestPose(p))
  }
  if(others.size!==next.size||[...others.keys()].some(id=>!next.has(id))){dirty=true;if(panel==='people')setTimeout(()=>{if(panel==='people')people()},0)}
  others=next;$('count').textContent=String(1+others.size)
@@ -197,7 +200,7 @@ function event(e){
 }
 let net
 function makeSession(){
- return new ParkSession({room,state,raceInput:race.raceInput,onRace:race.receive,onRenew:id=>{me.id=id},onEvent:event,onPlayers:guests,onError:toast,onBusy:()=>{stand();toast('That seat is taken.')},onStatus:s=>$('net').textContent=s})
+ return new ParkSession({room,state,raceInput:race.raceInput,onRace:race.receive,onRenew:id=>{me.id=id},onEvent:event,onPlayers:guests,onPose:streamedPose,onError:toast,onBusy:()=>{stand();toast('That seat is taken.')},onStatus:s=>$('net').textContent=s})
 }
 function emit(kind,text='',more={}){
  if(!net?.active)return
@@ -749,13 +752,16 @@ function render(moving,t){
   if((third||race.podium())&&!race.watching())actors.push({...me,range:-2})
   for(let g of others.values())if(!(race.trial()&&g.z<-37)&&g.zone===me.zone&&hypot(g.x-cam[0],g.z-cam[2])>.38){
    let dx=g.x-cam[0],dz=cam[2]-g.z,d=dx*sin(yaw)+dz*cos(yaw)
-   if(d>-.7&&abs(dx*cos(yaw)-dz*sin(yaw))<max(d,0)*W/F+.92)actors.push({...g,distant:d>7,range:d})
+   if(d>-.7&&abs(dx*cos(yaw)-dz*sin(yaw))<max(d,0)*W/F+.92)actors.push({...g,range:hypot(dx,dz)})
   }
  }
- const detailed=profiles[quality][3]
- if(actors.length>detailed){
-  actors.sort((a,b)=>(a.range||0)-(b.range||0))
-  for(let j=detailed;j<actors.length;j++)actors[j].distant=true
+ // Use radial distance and keep the local avatar out of the guest budget.
+ const strained=quality==='Auto'&&adaptive<.9
+ const radius=quality==='High'?20:quality==='Low'||strained?10:15
+ let budgetLeft=strained?1:profiles[quality][3]-1
+ actors.sort((a,b)=>(a.range||0)-(b.range||0))
+ for(const p of actors)if(!show&&p.id!==me.id){
+  p.distant=p.range>radius||budgetLeft--<=0
  }
  let active=[]
  for(let b of balls){
@@ -768,7 +774,8 @@ function render(moving,t){
  balls=balls.filter(b=>t-b.t<1110)
  for(const p of actors){
   p.speaking=(talking.get(p.id)?.until||0)>(net?.now()||0)
-  p.full=show||p.id===me.id||quality==='High'
+  p.economy=!show&&quality!=='High'&&(quality==='Low'||strained||actors.length>1||moving)
+  p.full=show||quality==='High'||p.id===me.id&&!p.economy
  }
  // For a close-up, focus on the head. Capture the real 3D background
  // once per camera change, independent of the animated foreground.
@@ -920,10 +927,7 @@ function animate(t){
    let dest=g.target
    if(g.zone!==me.zone){Object.assign(g,dest);continue}
    if(!g.motion)updatePose(g,0)
-   for(let key of ['x','y','z','a']){
-    let diff=key==='a'?angle(dest[key]-g[key]):dest[key]-g[key]
-    if(abs(diff)>.002){g[key]+=diff*(1-Math.exp(-dt*9.8));move=true}
-   }
+   if(advancePose(g,dt,t))move=true
    if(updatePose(g,dt,hypot(g.x-me.x,g.z-me.z)<9?steps:null,t))move=true
   }
   if(me.y||balls.length)move=true
@@ -939,7 +943,7 @@ function animate(t){
  }
  if(showcase()&&(previewAction||!reduced)&&t-lastFrame>(previewAction?(engine.gpu?30:49):(engine.gpu?83:160)))dirty=true
  if(dirty||move){
-  render((!showcase()&&(me.move||me.y||orbitMoving&&panel!=='races'||race.active()))||!!drag||!!keys.size,t);still=t;lastFrame=t
+  render((!showcase()&&(me.move||me.y||move||orbitMoving&&panel!=='races'||race.active()))||!!drag||!!keys.size,t);still=t;lastFrame=t
  }else if(still&&t-still>190){
   if(!engine.gpu&&!showcase()&&!me.zone&&lastRenderQuality)render(false,t)
   still=0

@@ -1,3 +1,5 @@
+import {WebSocketServer} from 'ws'
+import {serveGuest} from './channel.mjs'
 import http from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync,existsSync,readdirSync} from 'node:fs'
@@ -12,10 +14,51 @@ export function localDB(path=':memory:'){
   return {first:()=>st.get(...p),all:()=>({results:st.all(...p)}),run:()=>({meta:st.run(...p)}),get query(){return /^SELECT/.test(s)?this.all():this.run()}}
  }}),batch:a=>{db.exec('BEGIN');try{const r=a.map(t=>t.query);db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}}}
 }
-if(process.argv[1]?.endsWith('local.mjs')){
- const db=localDB(process.env.PARK_DB||':memory:')
- const port=Number(process.env.PORT||process.argv[process.argv.indexOf('--port')+1]&&process.argv.includes('--port')&&process.argv[process.argv.indexOf('--port')+1]||4173)
- http.createServer(async(req,res)=>{
+
+function attachLive(server,db){
+ const live=new WebSocketServer({noServer:true,maxPayload:4096,perMessageDeflate:false})
+ const rooms=new Map()
+ server.on('upgrade',(req,socket,head)=>{
+  const {host,origin}=req.headers
+  if(req.url!=='/api/live'||!host||(origin!=='https://'+host&&origin!=='http://'+host)){
+   socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
+   return
+  }
+  live.handleUpgrade(req,socket,head,ws=>{
+   let room,peers,previous
+   ws.on('error',()=>ws.terminate())
+   const idle=setTimeout(()=>ws.terminate(),24000)
+   ws.on('close',()=>{
+    clearTimeout(idle)
+    peers?.delete(ws)
+    if(peers?.size===0)rooms.delete(room)
+   })
+   serveGuest(ws,db,api,(name,row,stream,known)=>{
+    if(ws.readyState!==1)return
+    idle.refresh()
+    if(!peers){
+     room=name
+     peers=rooms.get(room)??new Set()
+     rooms.set(room,peers)
+     peers.add(ws)
+    }
+    ws.roster=stream?known:null
+    const packed=JSON.stringify(row)
+    if(previous===packed)return
+    previous=packed
+    const frame=JSON.stringify({pose:row})
+    for(const peer of peers){
+     // Membership changes are still handled by the next roster sync.
+     if(peer===ws||peer.readyState!==1||!peer.roster?.has(row[0])||peer.bufferedAmount>32768)continue
+     peer.send(frame)
+     peer.roster.set(row[0],packed)
+    }
+   })
+  })
+ })
+}
+export function parkServer(db){
+ const server=http.createServer(async(req,res)=>{
   try{
    const url=new URL(req.url,'http://localhost')
    if(url.pathname==='/api/park'){
@@ -29,5 +72,12 @@ if(process.argv[1]?.endsWith('local.mjs')){
    res.setHeader('Content-Type',({webp:'image/webp',js:'application/javascript',wasm:'application/wasm',html:'text/html',css:'text/css'})[path.split('.').pop()])
    res.end(readFileSync('public'+path))
   }catch(e){console.error(e);res.writeHead(500).end()}
- }).listen(port,'0.0.0.0',()=>console.log('Park ready on port '+port))
+ })
+ attachLive(server,db)
+ return server
+}
+if(process.argv[1]?.endsWith('local.mjs')){
+ const db=localDB(process.env.PARK_DB||':memory:')
+ const port=Number(process.env.PORT||process.argv[process.argv.indexOf('--port')+1]&&process.argv.includes('--port')&&process.argv[process.argv.indexOf('--port')+1]||4173)
+ parkServer(db).listen(port,'0.0.0.0',()=>console.log('Park ready on port '+port))
 }

@@ -95,6 +95,6 @@ export async function api(req,db){
  let events=result.pop().results,guests=result.pop().results.map(g=>({...JSON.parse(g.state),id:g.id,name:g.nickname,seen:g.seen}))
  const race=await raceSync(sql,room,result.pop().results[0],guests,id,data.race,now,cutoff)
  // Send a compact numeric pose, with a small outfit code and the identity on each snapshot.
- const players=data.compact?guests.map(p=>[p.id,p.name,p.zone,p.x,p.y,p.z,p.a,p.move,p.emote,p.seat,p.outfit.join('')]):guests
+ const players=data.compact?guests.map(p=>[p.id,p.name,p.zone,p.x,p.y,p.z,p.a,p.move,p.emote,p.seat,p.outfit.join(''),p.seen]):guests
  return json({now,guests:players,events,shared,heat:race.heat,error:error||race.error,occupied:!!write&&!!snapshot.seat&&!result.pop().meta.changes})
 }

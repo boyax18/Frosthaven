@@ -1,10 +1,9 @@
-import {eyeColors,faceNames,builds,shapeOf,stature} from './identity.js'
+import {eyeColors,faceNames,builds,stature} from './identity.js'
 import {giftStand} from './gifts.js'
 import {arena} from './arena.js'
 import {racingIce,podiumFloor} from './track.js'
 import {beginShadows,projectShadow,shadowMesh} from './shadow.js'
 import {character} from './character.js'
-import {bodyPose,legPose,armPose} from './motion.js'
 import {materials} from './materials.js'
 const {PI,sin,cos,sqrt,abs,min,max,hypot,floor}=Math,T=2*PI
 let seed=32746
@@ -523,8 +522,43 @@ function fitHeight(actor,start){
  const base=actor.y+(actor.seat?.677:0)
  for(let j=start+1;j<len;j+=9)buf[j]=base+(buf[j]-base)*ratio
 }
+// Reuse idle poses, and stagger joint work across crowded frames. The
+// vertex positions still follow the interpolated player on every frame.
+const poseCache=new WeakMap()
+let frame=0
+function drawPlayer(p,t,scene,light,count){
+ const m=p.motion
+ const idle=m&&!m.weight&&!m.gain&&!m.tuck&&!m.land&&!p.move&&!p.speaking&&m.fold===+!!p.seat
+ const stride=p.distant&&count>6?(count>20?3:2):1
+ if(!m||scene.preview||scene.portrait||(!idle&&stride===1)){
+  if(m)poseCache.delete(m)
+  character(p,t,scene,light,modelTools)
+  return
+ }
+ const old=poseCache.get(m),key=p.outfit.join('')+'-'+p.distant+'-'+p.full+'-'+p.economy
+ const phase=(p.id?.charCodeAt(0)||0)%stride
+ if(old&&old.key===key&&old.idle===idle&&abs(m.angle-old.a)<.08&&t>=old.t&&
+    (idle?t-old.t<.16:t-old.t<.095&&frame%stride!==phase)){
+  const src=old.data
+  if(len+src.length>buf.length){
+   const copy=new Float32Array(buf.length*2);copy.set(buf);buf=copy
+  }
+  buf.set(src,len)
+  const dx=p.x-old.x,dy=p.y-old.y,dz=p.z-old.z
+  if(dx||dy||dz)for(let i=len;i<len+src.length;i+=9){
+   buf[i]+=dx;buf[i+1]+=dy;buf[i+2]+=dz
+  }
+  len+=src.length
+  return
+ }
+ const start=len
+ character(p,t,scene,light,modelTools)
+ const data=old?.data.length===len-start?old.data:new Float32Array(len-start)
+ data.set(buf.subarray(start,len))
+ poseCache.set(m,{key,t,idle,a:m.angle,x:p.x,y:p.y,z:p.z,data})
+}
 export function liveMesh(players,scene,t){
- len=0;beginShadows()
+ frame++;len=0;beginShadows()
  if(scene.zone)inside(scene.style,scene.on,t)
  else if(!scene.portrait){
   for(let p of hidden)if(!scene.found.has(p.id)){
@@ -549,7 +583,7 @@ export function liveMesh(players,scene,t){
  // for projection only, then discard its triangles before the colour pass.
  if(scene.first){
   const player=scene.first
-  const p={...player,full:false,air:player.y,y:player.y+(scene.zone||player.seat?0:ground(player.x,player.z))}
+  const p={...player,full:false,distant:true,air:player.y,y:player.y+(scene.zone||player.seat?0:ground(player.x,player.z))}
   const light=lamplight(p.x,p.z,scene.zone),start=len
   character(p,t,scene,light,modelTools)
   fitHeight(p,start)
@@ -560,7 +594,7 @@ export function liveMesh(players,scene,t){
   const p=scene.zone?player:{...player,air:player.y,y:player.y+(player.seat||scene.portrait?0:ground(player.x,player.z))}
   const light=lamplight(p.x,p.z,scene.zone)
   const start=len
-  if(p.distant)farGuest(p,t);else character(p,t,scene,light,modelTools)
+  drawPlayer(p,t,scene,light,players.length)
   fitHeight(p,start)
   lightCloth(start,light,scene.zone,scene.on)
   if(!scene.portrait)projectShadow(p,buf,start,len,light,ground,scene.zone)
@@ -660,30 +694,4 @@ function ellStep(s,now){
   }
  }
  sole(-.081,.053,.062);sole(.043,.091,.071)
-}
-// Distant players keep their clothing palette and animated joints at reduced mesh density.
-function farGuest(p,t){
- let [,skin,hair,,coat,pants,boots,accent,hat]=p.outfit
- const pose=bodyPose(p,t),a=pose.angle??p.a,f=local(p.x,p.y,p.z,a)
- const fitted=p.outfit[9]===3&&p.outfit[0]===coat
- const {hip}=pose,top=fitted?(coat?[42,65,76]:[151,28,42]):color(4,coat),trim=color(7,accent),shape=shapeOf(p.outfit)
- taper(f(0,hip-.086,0),.26,.19*shape.hip,.187*shape.waist,top,10)
- taper(f(0,hip+.172,0),.35,.187*shape.waist,.206*shape.shoulder,top,10)
- taper(f(0,hip+.48,0),.122,.137,.091,trim,7)
- sphere(f(0,hip+.718,.027),.096,color(1,skin),7,false,[.86,1.29,1.07])
- sphere(f(0,hip+.763,-.009),.092,color(2,hair),7,false,[.99,1.11,1.05])
- if(p.outfit[3]===1)sphere(f(0,hip+.597,-.069),.096,color(2,hair),7,false,[1.15,2.34,.63])
- if(hat<2)taper(f(0,hip+.769,.004),.137,.112,.034,hat?red:top,7)
- for(let s of [-1,1]){
-  const l=legPose(pose,s),foot=f(l.x*shape.calf,l.h,l.z),knee=f(l.kneeX*shape.calf,l.kneeY,l.kneeZ)
-  beam(f(.106*s*shape.hip,hip,0),knee,.092*shape.thigh,color(5,pants),5)
-  beam(knee,foot,.069*shape.calf,color(5,pants),5)
-  box(foot,.139,.183,.289,color(6,boots),a+l.turn)
-  const arms=armPose(pose,s)
-  const limb=([x,y,z])=>f(x*shape.shoulder+pose.sway,hip+y,z+pose.lean*y)
-  const elbow=limb(arms.elbow),hand=limb(arms.hand)
-  beam(f(s*.231*shape.shoulder,hip+.426,0),elbow,.099*shape.arm,top,5)
-  beam(elbow,hand,.087*shape.arm,top,5)
-  sphere(hand,.055,color(6,boots),5,false,[1,1.42,1])
- }
 }

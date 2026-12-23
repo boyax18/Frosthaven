@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {armPose,bodyPose,legPose,previewPose,updatePose} from '../public/motion.js'
+import {receivePose,advancePose,armPose,bodyPose,legPose,previewPose,updatePose} from '../public/motion.js'
 const player=()=>({x:0,y:0,z:12,a:Math.PI,move:1,zone:0,emote:0,seat:null})
 function travel(hz) {
  const p=player(),marks=[]
@@ -82,4 +82,31 @@ test('all preview actions have distinct poses, and turning takes the short path'
  p.a=Math.PI-.06;updatePose(p,0)
  p.a=-Math.PI+.08;updatePose(p,.033)
  assert.ok(Math.cos(p.motion.angle)<-.99)
+})
+
+test('streamed steps stay smooth across frames, ignore repeats and settle after loss',()=>{
+ const sample=(x,seen,move=1)=>({...player(),x,seen,move})
+ let g=receivePose(null,sample(0,1000),0)
+ let steps=[]
+ for(let i=1;i<=60;i++){
+  const t=i*1000/60
+  if(i%8===0)g=receivePose(g,sample(.05*i,1000+t),t)
+  if(i%8===4)g=receivePose(g,g.target,t)
+  const before=g.x
+  advancePose(g,1/60,t)
+  if(i>24)steps.push(g.x-before)
+ }
+ assert.ok(steps.every(n=>n>.043&&n<.057))
+ const end=g.target.x
+ for(let i=1;i<=90;i++)advancePose(g,1/60,1000+i*1000/60)
+ assert.ok(g.x<=end+.55)
+ receivePose(g,sample(end,2500,0),2500)
+ for(let i=1;i<=45;i++)advancePose(g,1/60,2500+i*1000/60)
+ assert.equal(g.x,end)
+ const seated=receivePose(g,{...sample(2,3300,0),seat:'0-1'},3300)
+ assert.equal(seated.x,2)
+ assert.equal(seated.vx,0)
+ const warp=receivePose(seated,{...sample(16,3400),zone:2},3400)
+ assert.equal(warp.x,16)
+ assert.equal(warp.vx,0)
 })
