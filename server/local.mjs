@@ -33,7 +33,7 @@ function attachLive(server,db){
     peers?.delete(ws)
     if(peers?.size===0)rooms.delete(room)
    })
-   serveGuest(ws,db,api,(name,row,stream,known)=>{
+   serveGuest(ws,db,api,(name,row,stream,known,scope)=>{
     if(ws.readyState!==1)return
     idle.refresh()
     if(!peers){
@@ -42,6 +42,7 @@ function attachLive(server,db){
      rooms.set(room,peers)
      peers.add(ws)
     }
+    ws.scope=scope
     ws.roster=stream?known:null
     const packed=JSON.stringify(row)
     if(previous===packed)return
@@ -49,7 +50,7 @@ function attachLive(server,db){
     const frame=JSON.stringify({pose:row})
     for(const peer of peers){
      // Membership changes are still handled by the next roster sync.
-     if(peer===ws||peer.readyState!==1||!peer.roster?.has(row[0])||peer.bufferedAmount>32768)continue
+     if(peer===ws||peer.scope!==scope||peer.readyState!==1||!peer.roster?.has(row[0])||peer.bufferedAmount>32768)continue
      peer.send(frame)
      peer.roster.set(row[0],packed)
     }

@@ -25,3 +25,15 @@ Keep one server instance. The Node server streams movement to other authenticate
 By default, SQLite runs in memory. A restart clears sessions, messages, reports and race state. Free instances can spin down when idle. For persistent storage, mount a persistent disk on a plan that supports it and set PARK_DB to a SQLite file on that mount. Keep the database out of Git.
 
 [Render web services](https://render.com/docs/web-services) · [Blueprint settings](https://render.com/docs/blueprint-spec) · [Free service limits](https://render.com/docs/free)
+
+## Winter games
+
+Choose Games or press R. Use a private room at entry for an invite-only match. Copy the room invite in the lobby and choose the same game. Each room has one concurrent lobby per mode. Select Ready up to start a five-second countdown once everyone is ready. Click the timer to check scores or leave. Results last up to a minute. Play again reopens the lobby.
+
+- In Snowball Battle, hold Q and move the mouse, or hold and drag the snowball button. The dotted arc shows the path. Charge for 1.25 seconds for maximum range. Release to throw. Esc, right-click or dragging onto Cancel aborts the shot. Three hits cause a three-second respawn.
+- In Hide and Seek, the seeker waits 30 seconds. Use E or tap Tag near a visible hider. Found hiders watch the seeker.
+- In Freeze Tag, taggers freeze runners on contact. Hold E or the rescue prompt near a frozen runner for two seconds to free them.
+
+Enter opens chat. History searches the current session. Match chat stays separate from the park. Team messages are restricted to that side. Spectators speak in a separate channel. Scores and positions belong to the room and expire after inactivity.
+
+Node applies drizzle/0002_matches.sql at startup. Apply that migration to D1 before updating an existing Worker. Keep public/bounds.js aligned with the world geometry when changing the park. Run npm run build and npm test before release.

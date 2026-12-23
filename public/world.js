@@ -1,3 +1,4 @@
+import {barricades} from './winter.js'
 import {eyeColors,faceNames,builds,stature} from './identity.js'
 import {giftStand} from './gifts.js'
 import {arena} from './arena.js'
@@ -604,7 +605,29 @@ export function liveMesh(players,scene,t){
   box([-1.727,1.42,3.428],.189,.29,.095,snow)
   box([-1.727,1.42,3.371],.104,.149,.047,scene.on?gold:iron)
  }
+ if(scene.match){
+  for(const [x,z,w,d,a,h,material] of barricades){
+   const wood=material==='wood'
+   box([x,h/2,z],w*2,h,d*2,wood?[146,88,48]:[174,209,241],a,wood?2:1)
+   box([x,h,z],w*2+.05,.105,d*2+.05,snow,a,1)
+   if(wood)for(const dy of [.2,h-.23])box([x,dy,z],2*w+.02,.068,2*d+.02,iron,a)
+  }
+  for(let i=0;i<72;i++){
+   const a=i*T/72
+   box([21.5*sin(a),.1,21.5*cos(a)],1.55,.1,.11,i%2?gold:ice,a)
+  }
+  if(scene.match==='battle')for(const side of [-1,1]){
+   const x=side*8.6
+   taper([x,0,12.25],3,.045,.04,iron,6)
+   box([x,2.6,12.25+side*.58],.055,.72,1.18,side<0?[249,50,65]:[35,145,255])
+  }
+  for(const p of players)if(p.frozen){
+   for(let i=0;i<9;i++)taper([p.x+.38*sin(i*T/9),.02,p.z+.38*cos(i*T/9)],.74+.45*(i%3),.18,.01,[114,219,255],5)
+  }
+ }
  for(let b of scene.balls)sphere(b,.111,snow,8)
+ for(const p of scene.arc||[])sphere(p,.045,[367,265,91],5)
+ for(const [x,y,z,blue] of scene.flakes||[])sphere([x,y,z],.036,blue?[95,233,255]:snow,4)
  const mesh=buf.subarray(0,len)
  Object.defineProperty(mesh,'shadows',{value:shadowMesh()})
  return mesh

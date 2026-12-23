@@ -23,7 +23,7 @@ export function serveGuest(socket,db,api,onSync){
     }
     state.left=Array.from(previous.keys()).filter(id=>!next.has(id))
     state.guests=delta;previous=next
-    if(own)onSync?.(body.room,own,body.stream===true,next)
+    if(own)onSync?.(body.room,own,body.stream===true,next,state.match?.mode||'park')
    }
    socket.send(JSON.stringify({code:response.status,state}))
   }catch{socket.close(1011,'Session interrupted')}

@@ -13,7 +13,7 @@ const version=createHash('sha256').update(JSON.stringify(resources)).digest('hex
 const client='/assets/'+version+'/'
 const html=resources['/index.html']
 html[1]=Buffer.from(Buffer.from(html[1],'base64').toString('utf8').replace('src="park.js"','src="'+client+'park.js"').replace('href="style.css"','href="'+client+'style.css"')).toString('base64')
-const source=['public/track.js','server/race.mjs','server/api.mjs'].map(file=>readFileSync(file,'utf8')
+const source=['public/track.js','server/race.mjs','public/bounds.js','public/winter.js','server/matches.mjs','server/api.mjs'].map(file=>readFileSync(file,'utf8')
  .replace(/^import .*$/gm,'').replace(/^export /gm,'')).join('\n')
 writeFileSync('dist/server/index.js',source+'\n'+readFileSync('server/channel.mjs','utf8').replace('export function serveGuest','function serveGuest')+'\nconst resources='+JSON.stringify(resources)+';\n'+
 `export default {async fetch(request,env){

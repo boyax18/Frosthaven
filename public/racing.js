@@ -88,7 +88,7 @@ export function createRacing(ctx){
   const status=topLine(t)
   let line=q<0?'Ice Race':q>=10||heat?'Queue #'+(q+1):h.lock?'Grid in '+seconds(h.lock,t)+' s':'Queued · '+h.queue.length+'/10'
   if(q<0&&(h.lock||running))line+=running?' · Live':' · '+seconds(h.lock,t)+' s'
-  text(button.querySelector('span'),line)
+  text(button.querySelector('span'),q<0?'Games':line)
   const key=[h.queue,h.grid,h.out,h.start,h.until,h.results.length,h.board.length,me.id,net().command,ctx.names().size,beeps].join('|')
   if(ctx.panel()==='races'&&screen){
    if(lastPanel!==key||force){
@@ -176,7 +176,7 @@ export function createRacing(ctx){
   const all=h.grid.filter(id=>riders.has(id))
   watch=all[(all.indexOf(watch)+1)%all.length]
  }
- button.onclick=open
+
  function receive(data,cmd,error){
   const wasQueued=queued()>=0
   h=data||empty();riders=new Map(h.riders||[])

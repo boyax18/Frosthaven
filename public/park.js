@@ -1,3 +1,5 @@
+import {createGames,createThrow} from './games.js'
+import {launchBall,fieldClear,barricades} from './winter.js'
 import {defaults as presets,restored,faceNames,stature} from './identity.js'
 import {createRacing} from './racing.js'
 import {scoreboard} from './arena.js'
@@ -12,7 +14,7 @@ const $=s=>document.getElementById(s),canvas=$('park'),sky=$('sky'),flakes=$('fl
 const {cos,sin,PI,max,min,hypot}=Math,T=2*PI,clamp=(x,a,b)=>max(a,min(b,x))
 const skyCtx=sky.getContext('2d',{willReadFrequently:true}),fx=flakes.getContext('2d')
 let reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-let engine,world,W,H,fxW,fxH,F,ratio=1,cam=[0,1.72,16.9],yaw=0,pitch=.238,lens=1,rot=[0,1,0,1],dirty=true,snow=!reduced,locked=false
+let engine,world,fieldWorld,W,H,fxW,fxH,F,ratio=1,cam=[0,1.72,16.9],yaw=0,pitch=.238,lens=1,rot=[0,1,0,1],dirty=true,snow=!reduced,locked=false
 let pulse=new Set(),keys=new Set(),walkX=0,walkY=0,drag=null,padID=null,last=0,phase=0,still=0,clearHint=0
 const stars=Array.from({length:4900},()=>{
  let a=Math.random()*T,h=Math.random()*1.51
@@ -150,11 +152,11 @@ function switchCharacter(outfit,id){
  return next
 }
 const me={name:'',id:'',x:0,y:0,z:12.85,a:PI,move:0,emote:0,zone:0,seat:null,outfit:restored(read('outfit',null))}
-let others=new Map(),notes=[],wishes=[],gifts=read('gifts',[]),muted=new Set(),blocked=new Set(),talking=new Map(),balls=[],found=new Set(read('found',[])),buildCount=0
+let others=new Map(),notes=[],wishes=[],gifts=read('gifts',[]),muted=new Set(),blocked=new Set(),talking=new Map(),found=new Set(read('found',[])),buildCount=0
 let homes=Array.from({length:9},(_,id)=>({style:id%4,on:true})),recent='',seatOrigin=null,emoteEnd=0,boost=0,action=null,edit=false,selectedPlayer='',lastEvent=0,treeUntil=0,fireworks=[],lastSec=-1
 let noticeTimer
 function toast(s){$('notice').textContent=s;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').textContent='',3100)}
-function state(){let {x,y,z,a,move,seat,emote,zone,outfit}=me;return race.snapshot({x,y,z,a,move,seat,emote,zone,outfit})}
+function state(){if(games.active()&&games.origin())return games.origin().pose;let {x,y,z,a,move,seat,emote,zone,outfit}=me;return race.snapshot({x,y,z,a,move,seat,emote,zone,outfit})}
 function guestPose(p){
  const old=others.get(p.id),prev=old?.target
  const q=receivePose(old,p,performance.now())
@@ -173,14 +175,14 @@ function guests(list){
  if(others.size!==next.size||[...others.keys()].some(id=>!next.has(id))){dirty=true;if(panel==='people')setTimeout(()=>{if(panel==='people')people()},0)}
  others=next;$('count').textContent=String(1+others.size)
 }
-function log(name,text){notes.push({name,text});if(notes.length>60)notes.shift();if(panel==='history')historyView()}
 function event(e){
  let {who,nickname,kind,content,stamp}=e
  if(blocked.has(who)||muted.has(who)&&['chat','wish'].includes(kind))return
  let age=(net.now()-stamp)/1000
+ if(games.active()&&['chat','ball','gift'].includes(kind))return
  if(kind==='chat'){
   if(age<8)talking.set(who,{text:content,until:stamp+8000})
-  log(nickname,content)
+  log(nickname,content,who,stamp)
  }else if(kind==='wish'){
   wishes.push({name:nickname,text:content});if(wishes.length>30)wishes.shift()
   if(age<6)toast(nickname+' left a wish on the tree.')
@@ -189,8 +191,8 @@ function event(e){
   if(to===me.id){let gift=['a gold star','a Christmas stocking','a teddy bear','a box of chocolates'][n];gifts.push(nickname+' gave you '+gift);gifts=gifts.slice(-25);save('gifts',gifts);toast(gifts.at(-1))}
   if(who===me.id)toast('Gift delivered!')
  }else if(kind==='ball'&&age<2){
-  let [x,z,a,zone]=JSON.parse(content)
-  if(zone===me.zone)balls.push({x,z,a,who,t:performance.now()-max(0,age-.22)*1000})
+  const [x,z,a,zone,range,y=0]=JSON.parse(content)
+  if(zone===me.zone&&who!==me.id)snowballs.add(launchBall({x,z,y},a,range,stamp,who))
  }else if(kind==='build'){buildCount++;if(age<4)toast(nickname+' helped with the snowman!')}
  else if(kind==='tree'&&age<10){treeUntil=performance.now()+10000-age*1000;burst()}
  else if(kind==='decor'||kind==='switch'){
@@ -201,7 +203,7 @@ function event(e){
 }
 let net
 function makeSession(){
- return new ParkSession({room,state,raceInput:race.raceInput,onRace:race.receive,onRenew:id=>{me.id=id},onEvent:event,onPlayers:guests,onPose:streamedPose,onError:toast,onBusy:()=>{stand();toast('That seat is taken.')},onStatus:s=>$('net').textContent=s})
+ return new ParkSession({room,state,gameInput:games.input,onGame:games.receive,raceInput:race.raceInput,onRace:race.receive,onRenew:id=>{me.id=id},onEvent:event,onPlayers:guests,onPose:streamedPose,onError:toast,onBusy:()=>{stand();toast('That seat is taken.')},onStatus:s=>$('net').textContent=s})
 }
 function emit(kind,text='',more={}){
  if(!net?.active)return
@@ -240,7 +242,7 @@ $('entry').onsubmit=async e=>{
   let slot=await net.join($('nick').value.trim())
   me.name=net.name;me.id=net.id;save('name',me.name);save('outfit',me.outfit)
   setPreview(0);frameFace(false);playingPark=true;body.className='playing';home(slot)
-  if(e.submitter===$('directRace'))race.open()
+  if(e.submitter===$('directRace'))games.menu()
   else toast(room==='plaza'?'Welcome, '+me.name+'! Drag to look around.':'Private room ready. Use Players to invite friends.')
  }catch(e){$('warning').textContent=e.code?e.message:'Connection unavailable. Please retry.'}
  finally{$('directRace').disabled=$('join').disabled=false;$('join').textContent='Enter park'}
@@ -250,6 +252,7 @@ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)net?.poke()})
 function showcase(){return !playingPark||panel==='dress'}
 function stop(){
+ snowballs.cancel();games.release()
  me.move=0;vx=vz=0;keys.clear();pulse.clear();walkX=walkY=0;drag=null;padID=null;$('stick').style.transform=''
 }
 function unlock(){if(document.pointerLockElement)document.exitPointerLock();stop()}
@@ -284,6 +287,7 @@ Array.from($('actions').children).forEach((b,i)=>b.onclick=()=>setPreview(i))
 $('rotate').onclick=()=>{turntable+=PI/2;dirty=true}
 let savedView,variants
 function wardrobe(){
+ if(playingPark&&games.active())return
  savedView=[yaw,pitch,lens,targetYaw,targetPitch]
  draft=me.outfit.slice();variants=[];tab=0
  dialog('dress','Character studio');body.classList.add('dressing');frameFace(true);turntable=0;setPreview(0);drawWardrobe()
@@ -414,11 +418,11 @@ function options(){
  const stats=btn(p,'Show FPS and ping',()=>{metrics=!metrics;save('metrics',metrics);$('meter').hidden=!metrics;stats.setAttribute('aria-pressed',metrics)},'row')
  stats.setAttribute('aria-pressed',metrics)
  if(playingPark){
-  btn(p,'Back to entrance',()=>{home();close()},'row')
+  if(!games.active())btn(p,'Back to entrance',()=>{home();close()},'row')
   btn(p,'Chat history',historyView,'row')
   btn(p,'Leave park',()=>{net.leave();location.reload()},'row')
  }
- btn(p,'Controls & activities',guide,'row')
+ if(!games.active())btn(p,'Controls & activities',guide,'row')
  el(p,'p','Your nickname and messages are visible to others in this room. Avoid sharing personal information.')
 }
 $('settings').onclick=options
@@ -439,7 +443,7 @@ function people(){
 }
 function profile(g){
  let p=dialog('profile',g.name)
- btn(p,'Give a gift',()=>{
+ if(!games.active())btn(p,'Give a gift',()=>{
   let w=dialog('gift','Gift for '+g.name)
   ;['Gold star','Christmas stocking','Teddy bear','Chocolate box'].forEach((v,i)=>btn(w,v,()=>{if(emit('gift','',{to:g.id,choice:i}))close()},'row'))
  },'primary')
@@ -451,20 +455,64 @@ function profile(g){
  },'row')
  btn(p,'Back to players',people,'link')
 }
-function historyView(){
- let p=dialog('history','Room chat'),list=el(p,'div','','history')
- for(let n of notes)el(list,'p',n.name+' · '+n.text)
- if(!notes.length)el(list,'p','No messages yet.')
- list.scrollTop=list.scrollHeight
- btn(p,'Write a message',chat,'primary')
+let unread=0,teamChat=false
+function resetChat(){
+ notes=[];talking.clear();unread=0;teamChat=false
+ $('unread').hidden=true;$('searchChat').value=$('say').value=''
+ $('chatLog').replaceChildren()
 }
-function chat(){
- unlock();close();body.classList.add('typing');$('chatbox').hidden=false;$('say').focus()
+function log(name,text,id,at=Date.now(),group=''){
+ notes.push({name,text,id,at,group})
+ if(notes.length>250)notes.shift()
+ if(!$('chatbox').hidden)paintChat()
+ else if(id&&id!==me.id){
+  $('unread').hidden=false;$('unread').textContent=String(++unread)
+ }
 }
-$('talk').onclick=chat;$('people').onclick=people;$('cancel').onclick=close
+function paintChat(force=false){
+ const list=$('chatLog'),bottom=force||list.scrollHeight-list.scrollTop-list.clientHeight<18
+ const query=$('searchChat').value.toLowerCase(),offset=list.scrollTop
+ const filtered=notes.filter(n=>!blocked.has(n.id)&&!muted.has(n.id)&&(n.name+' '+n.text).toLowerCase().includes(query))
+ list.replaceChildren()
+ for(const n of filtered.slice($('searchChat').hidden?-5:0)){
+  const row=el(list,'div','',n.id===me.id?'mine':n.id?'':'system')
+  const player=others.get(n.id)
+  if(player)btn(row,n.name,()=>profile(player),'speaker')
+  else el(row,'b',n.name)
+  el(row,'time',(n.group?n.group+' · ':'')+new Date(n.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))
+  el(row,'div',n.text)
+ }
+ if(!filtered.length)el(list,'div',query?'No matching messages.':'No messages yet.','system')
+ list.scrollTop=bottom?list.scrollHeight:offset
+ $('latest').hidden=bottom
+}
+function historyView(){chat(true)}
+function chat(expanded=false){
+ if(race.active())return
+ unlock();close();body.classList.add('typing');$('chatbox').hidden=false
+ $('unread').hidden=true;unread=0
+ const team=games.game()?.mode==='battle'&&games.player()?.role&&!games.watching()
+ if(!team)teamChat=false
+ $('scope').hidden=!team
+ $('scope').setAttribute('aria-pressed',teamChat)
+ $('chatTitle').textContent=teamChat?'Team chat':games.watching()?'Spectators':games.active()?'Match chat':'Park chat'
+ $('say').placeholder=teamChat?'Message your team…':games.active()?'Write a message…':'Say something to the park…'
+ $('searchChat').hidden=expanded!==true;$('searchChat').value=''
+ $('expandChat').textContent=expanded===true?'Recent':'History'
+ paintChat(true);$(expanded===true?'searchChat':'say').focus()
+}
+$('talk').onclick=()=>chat();$('people').onclick=people;$('cancel').onclick=close
+$('scope').onclick=()=>{teamChat=!teamChat;chat()}
+$('expandChat').onclick=()=>chat($('searchChat').hidden)
+$('searchChat').oninput=()=>paintChat(true)
+$('latest').onclick=()=>paintChat(true)
+$('chatLog').onscroll=()=>{const l=$('chatLog');$('latest').hidden=l.scrollTop+l.clientHeight>=l.scrollHeight-18}
 $('chatbox').onsubmit=e=>{
- e.preventDefault();let text=$('say').value.trim()
- if(text&&emit('chat',text)){$('say').value='';close()}
+ e.preventDefault();const text=$('say').value.trim()
+ if(!text)return
+ if(games.active()?games.send('chat',{text,team:teamChat}):emit('chat',text)){
+  $('say').value='';$('searchChat').value='';paintChat(true);$('say').focus()
+ }
 }
 function emotes(){
  let p=dialog('emotes','Emotes')
@@ -472,11 +520,13 @@ function emotes(){
 }
 $('emote').onclick=emotes
 function travel(x,z,face,elevation=.02){
+ if(games.active())return
  stand();close();stop()
  Object.assign(me,{x,z,zone:0,a:angle(PI-face),seat:null,y:0,move:0,emote:0})
  aim(face,elevation);lens=1;vx=vz=jumpV=0;dirty=true;net.poke()
 }
 function guide(){
+ if(games.active())return
  const p=dialog('guide','Explore Everglow')
  if(playingPark){
   btn(p,'Ice Race · Winter Circuit',race.open,'primary')
@@ -487,12 +537,12 @@ function guide(){
  for(let [heading,desc] of [
  ['Town square','Approach the tree to hang a wish or start a shared light show. Use E or tap the prompt.'],
  ['Cabins & benches','Walk to a front door to enter. Sit by the fire, switch the lights or change the cabin colors.'],
- ['Ice Race','Take the boardwalk beyond the frozen pond or press R to register for a three-lap race.'],
+ ['Ice Race','Take the boardwalk beyond the frozen pond or open Games to register for a three-lap race.'],
  ['Frozen pond','Head straight past the tree from the entrance. Step onto the ice to glide.'],
  ['Market','Take the left path for hot cocoa and festive outfits. Look for a snowman to build near the tree.'],
  ['Treasure hunt',found.size+' / 5 violet presents found. Look along paths and near the forest.'],
  ['Controls','WASD to walk, Shift to run, Space to jump. Drag to look or click to capture the mouse. Scroll or use + and − for distance. C switches first and third person. V toggles shoulder view. X swaps sides.'],
- ['With friends','Enter to chat, B for emotes and Q to throw snowballs. Open Players to invite, give gifts or manage chat. P takes you to photo mode.']
+ ['With friends','Enter to chat, B for emotes and hold Q or drag the snowball button to aim. Release to throw. Open Players to invite, give gifts or manage chat. P takes you to photo mode.']
  ]){el(p,'div',heading,'label');el(p,'p',desc)}
  el(p,'p','Shared fireworks every midnight in Manila. Christmas in '+countdown()+'.')
 }
@@ -527,6 +577,7 @@ $('snap').onclick=()=>{
  out.toBlob(blob=>{let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Everglow.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)})
 }
 function home(slot=0){
+ if(games.active())return
  Object.assign(me,{x:[0,1.16,-1.16,2.32,-2.32][slot%5],z:10.86+Math.floor(slot/5)*1.045,y:0,move:0,a:PI,zone:0,seat:null,emote:0})
  aim(0,.16);lens=1;jumpV=0;dirty=true;stop();net?.poke()
 }
@@ -553,13 +604,10 @@ function stand(){
  me.seat=null;seatOrigin=null;dirty=true;net?.poke()
 }
 function jump(){
+ if(!games.free())return
  if(race.active()){race.jump();return}
  if(me.seat){stand();return}
  if(me.y<.001&&!jumpV){jumpV=5.72;me.emote=0;me.y=.01;dirty=true;net.poke()}
-}
-function snowball(){
- if(me.zone){toast('Throw snowballs outdoors.');return}
- if(emit('ball','',{angle:angle(yaw)})){me.a=angle(PI-yaw);me.emote=6;emoteEnd=performance.now()+440}
 }
 function portal(d,enter){
  stand();me.emote=0;me.y=0;jumpV=0
@@ -588,9 +636,67 @@ const race=createRacing({me,net:()=>net,names:()=>others,panel:()=>panel,dialog,
    fast:!!(sprint||k('ShiftLeft')||k('ShiftRight'))}
  }
 })
+function winterPreview(mode){
+ const art=document.createElementNS('http://www.w3.org/2000/svg','svg')
+ art.setAttribute('viewBox','0 0 160 64')
+ art.setAttribute('aria-hidden','true')
+ const marks={
+  battle:'<path fill="#ff6576" d="M27 11h28l-9 9 9 10H27z"/><path fill="#55baff" d="M133 11h-28l9 9-9 10h28z"/><path d="M27 11v43m106-43v43M42 42Q77 1 118 40" stroke="white" fill="none" stroke-dasharray="4 2"/><circle cx="80" cy="22" r="9" fill="white"/>',
+  hide:'<path d="M41 5L18 52h46zM115 3L94 48h44z" fill="#15665e"/><path d="M41 5L30 27l11-5 11 5zM115 3l-11 24 11-5 11 5z" fill="white"/><path d="M63 50V37a17 17 0 0 1 34 0v13z" fill="#e64958"/><circle cx="74" cy="38" r="3" fill="white"/><circle cx="86" cy="38" r="3" fill="white"/>',
+  freeze:'<g stroke="#e8fcff" stroke-width="3" fill="none">'+[0,60,120,180,240,300].map(a=>'<path transform="rotate('+a+' 80 30)" d="M80 30V6m-7 5 7 7 7-7"/>').join('')+'</g>',
+  race:'<ellipse cx="80" cy="41" rx="52" ry="13" fill="none" stroke="#a5e2ff" stroke-width="9"/><path fill="#ffda8a" d="M72 4h30l-10 8 10 8H72z"/><path stroke="white" stroke-width="3" d="M72 4v37"/>'
+ }
+ art.innerHTML='<path fill="#07192da6" d="M0 48 42 15l24 18L98 8l62 41v15H0z"/>'+marks[mode]+'<path fill="#d6ecff" d="M0 46q57 12 91 6t69-5v17H0z"/>'
+ return art
+}
+async function inviteRoom(){
+ try{await navigator.clipboard.writeText(location.href);toast('Room link copied · Choose the same game after joining.')}
+ catch{const f=el($('content'),'input');f.value=location.href;f.readOnly=true;f.select()}
+}
+const games=createGames({me,net:()=>net,others:()=>others,race,panel:()=>panel,dialog,el,btn,toast,close,stop,
+ preview:winterPreview,invite:inviteRoom,refresh:()=>dirty=true,
+ prepare(){
+  if(photo)photoMode()
+  close();unlock();stand();snowballs.clear()
+  const saved={pose:state(),view:[yaw,pitch,third,shoulder,lens],notes}
+  notes=[];resetChat();steps=[];boost=jumpV=0;sprint=false;$('sprint').setAttribute('aria-pressed',false)
+  Object.assign(me,{zone:0,seat:null,y:0,emote:0,move:0,inField:true})
+  third=true;shoulder=0;lens=1;updateMode()
+  return saved
+ },
+ restore(saved){
+  close();unlock();snowballs.clear();steps=[];jumpV=0
+  Object.assign(me,saved.pose,{inField:false,motion:null,move:0,y:0,emote:0})
+  const [a,b,c,d,e]=saved.view
+  third=c;shoulder=d;lens=e;aim(a,b);updateMode()
+  resetChat();notes=saved.notes
+  $('interact').hidden=true;dirty=true
+ },
+ place(pos,spawn){
+  Object.assign(me,{x:pos.x,y:pos.y,z:pos.z,a:pos.a,move:0,motion:null})
+  if(spawn){aim(angle(PI-pos.a),-.08);stop()}
+  jumpV=0;dirty=true
+ },
+ resetChat,message:e=>{
+  if(blocked.has(e.who)||muted.has(e.who))return
+  log(e.name||'Game',e.text,e.who,e.at,e.group)
+  if(e.name&&e.group==='Match'&&games.game().mode!=='hide'&&net.now()-e.at<7000)talking.set(e.who,{text:e.text,until:e.at+7000})
+  if(!e.name&&!e.hit&&net.now()-e.at<1200)toast(e.text)
+ },
+ win:()=>{if(!reduced){burst();burst()}},
+ cancel:()=>snowballs.cancel(),ball:b=>snowballs.add(b),
+ thaw:id=>{let p=id===me.id?me:others.get(id);if(p)snowballs.splash([p.x,1,p.z],performance.now(),true)}
+})
+const snowballs=createThrow({me,games,net:()=>net,others:()=>others,blocks:()=>world.obstacles,reduced:()=>reduced,
+ allowed:()=>playingPark&&!panel&&$('chatbox').hidden&&!photo&&!race.active()&&net?.active,
+ yaw:()=>angle(targetYaw),look,emit,toast,refresh:()=>dirty=true,
+ animateThrow:a=>{me.a=angle(PI-a);me.emote=6;emoteEnd=performance.now()+440;dirty=true}
+})
+$('raceButton').onclick=()=>games.menu()
+$('matchMenu').onclick=()=>games.showMatch()
 let giftQR=null
 function showGift(){
- if(!giftQR||panel||!playingPark||me.zone||photo||race.active())return
+ if(games.active()||!giftQR||panel||!playingPark||me.zone||photo||race.active())return
  const p=dialog('gift',qrLabel)
  el(p,'p',message)
  giftQR.alt=qrLabel+' for an optional gift'
@@ -599,6 +705,7 @@ function showGift(){
  $('close').focus({preventScroll:true})
 }
 function prompt(){
+ if(games.active()){action=null;games.prompt();return}
  if(race.active()||panel==='races'){$('interact').hidden=true;action=null;return}
  let best=null,score=Infinity
  function near(x,z,r,label,fn){
@@ -638,8 +745,14 @@ function prompt(){
  const b=$('interact');if(b.hidden===!!best)b.hidden=!best
  if(best&&b.lastChild.textContent!==best.label)b.lastChild.textContent=best.label
 }
-$('interact').onclick=()=>action?.fn()
+$('interact').onclick=()=>{if(!games.active())action?.fn()}
+$('interact').onpointerdown=e=>{
+ if(!games.active())return
+ e.currentTarget.setPointerCapture(e.pointerId);games.interact()
+}
+$('interact').onlostpointercapture=games.release
 function clearAt(x,z){
+ if(me.inField)return fieldClear(x,z)
  const path=z< -19&&z> -32&&abs(abs(x)-6)<1.24
  const stand=z<= -31&&z>= -36.5&&abs(x)<12.74
  if(me.zone?(abs(x)>3.51||abs(z)>3.01):hypot(x,z)>22.65&&!path&&!stand)return false
@@ -687,7 +800,7 @@ function walk(dt,t){
   if(me.move){me.move=0;dirty=true;net.poke()}
   return
  }
- me.a=Math.atan2(dx,dz);me.emote=0
+ if(me.emote!==6||t>=emoteEnd){me.a=Math.atan2(dx,dz);me.emote=0}
  if(!me.move)net.poke()
  me.move=running?2:1;dirty=true
  if(ice&&t-lastIce>12000){toast('Frozen pond · Glide on the ice');lastIce=t}
@@ -702,13 +815,19 @@ function cameraPosition(t,height){
   shownPitch=pitch=closeUp?-.029:panel==='dress'?.042:.17
   return
  }
+ const following=games.follow()
+ if(following){
+  const boomView=orbit(following,world,{yaw,pitch,distance:dist,side:0,first:false},dt,boom)
+  boom=boomView;cam=boom.eye;shownPitch=boom.angle;return
+ }
  const chase=race.camera(third)
  if(chase){
   cam=chase.eye;shownPitch=chase.pitch;yaw=chase.yaw;lens=chase.lens;boom=null
   if(race.active()){targetPitch=pitch=chase.pitch;targetYaw=chase.yaw}
   return
  }
- boom=orbit(me,world,{yaw,pitch,distance:dist,side:shoulder,first:!third},reduced?1:dt,boom)
+ const aiming=snowballs.charging()
+ boom=orbit(me,games.active()?fieldWorld:world,{yaw,pitch:aiming&&third?min(-.17,pitch):pitch,distance:dist,side:aiming&&third?hand:shoulder,first:!third},reduced?1:dt,boom)
  cam=boom.eye;shownPitch=boom.angle
 }
 let lastRenderQuality=false,lastMotion=-Infinity
@@ -754,7 +873,7 @@ function render(moving,t){
   actors.push({...me,x,y:0,z:cam[2]-d,move:0,seat:null,zone:0,emote:0,a:turntable-Math.atan2(x,d)+(closeUp?0:.087),
    motion:previewPose(action,clock),outfit:dressing?draft:me.outfit})
  }else{
-  if((third||race.podium())&&!race.watching())actors.push({...me,range:-2})
+  if((third||race.podium())&&!race.watching()&&(!games.active()||games.player().visible))actors.push({...me,range:-2})
   for(let g of others.values())if(!(race.trial()&&g.z<-37)&&g.zone===me.zone&&hypot(g.x-cam[0],g.z-cam[2])>.38){
    let dx=g.x-cam[0],dz=cam[2]-g.z,d=dx*sin(yaw)+dz*cos(yaw)
    if(d>-.7&&abs(dx*cos(yaw)-dz*sin(yaw))<max(d,0)*W/F+.92)actors.push({...g,range:hypot(dx,dz)})
@@ -768,16 +887,9 @@ function render(moving,t){
  for(const p of actors)if(!show&&p.id!==me.id){
   p.distant=p.range>radius||budgetLeft--<=0
  }
- let active=[]
- for(let b of balls){
-  let age=(t-b.t)/1000,x=b.x+sin(b.a)*age*12,z=b.z-cos(b.a)*age*12,y=1.43+3.77*age-5.1*age*age
-  if(y>0&&age<1.1){
-   active.push([x,y,z])
-   if(!b.hit&&b.who!==me.id&&hypot(me.x-x,me.z-z)<.81&&y<2.13){b.hit=true;toast('Snowball hit!');burst(true)}
-  }
- }
- balls=balls.filter(b=>t-b.t<1110)
+ const volley=snowballs.frame(t)
  for(const p of actors){
+  p.frozen=games.member(p.id)?.frozen
   p.speaking=(talking.get(p.id)?.until||0)>(net?.now()||0)
   p.economy=!show&&quality!=='High'&&(quality==='Low'||strained||actors.length>1||moving)
   p.full=show||quality==='High'||p.id===me.id&&!p.economy
@@ -796,16 +908,17 @@ function render(moving,t){
   defocused=engine.gpu?null:skyCtx.getImageData(0,0,W,H).data
   backgroundKey=skyKey
  }else if(!closeUp){backgroundKey='';defocused=null}
- const live=liveMesh(actors,{zone,quality,preview:show,portrait:closeUp,first:!show&&!third&&!race.watching()&&!race.podium()?me:null,eye:cam,...homes[zone],found,steps:steps.filter(s=>t-s.at<28000),balls:active,build:buildCount},t*.001)
+ const live=liveMesh(actors,{zone,quality,preview:show,portrait:closeUp,first:!show&&!third&&!games.watching()&&!race.watching()&&!race.podium()?me:null,eye:cam,...homes[zone],found,steps:steps.filter(s=>t-s.at<28000),...volley,match:games.game()?.mode,build:buildCount},t*.001)
  engine.draw(W,H,F,cam,rot,moving,live,zone||closeUp,defocused)
  dirty=false
 }
 function updateLabels(){
  const root=$('labels')
- if(showcase()||race.podium()||panel==='races'){if(root.childElementCount)root.replaceChildren();return}
+ if(games.game()?.mode==='hide'||showcase()||race.podium()||panel==='races'){if(root.childElementCount)root.replaceChildren();return}
  const visible=new Set(),tags=[],now=net.now()
  for(let [id,m] of talking)if(m.until<=now)talking.delete(id)
  for(let p of [me,...others.values()]){
+  if(games.active()&&!games.member(p.id)?.visible)continue
   if(p.zone!==me.zone||race.trial()&&p!==me&&p.z< -37||race.active()&&p===me&&!talking.get(p.id))continue
   let talk=talking.get(p.id)
   let first=p===me&&!third
@@ -823,10 +936,12 @@ function updateLabels(){
   }
   let id='tag'+p.id,n=$(id)
   if(!n){n=el(root,'div','','tag');n.id=id}
-  if(n.dataset.said!==(talk?.text||'')){
+  const role=games.member(p.id)?.role||''
+  if(n.dataset.role!==role||n.dataset.said!==(talk?.text||'')){
    n.replaceChildren();n.dataset.said=talk?.text||''
    if(talk)el(n,'span',talk.text)
-   n.append(document.createTextNode(p.name))
+   n.dataset.role=role
+   n.append(document.createTextNode((role?role+' · ':'')+p.name))
    n.dim=null
   }
   tags.push({node:n,point,talk,self:p===me})
@@ -923,22 +1038,23 @@ function animate(t){
  }
  if(playingPark&&!showcase()){
   if(!me.motion)updatePose(me,0)
-  race.frame()
+  race.frame();games.frame()
   if(race.active()){pulse.clear();move=true}
+  else if(!games.free()){me.move=0;pulse.clear()}
   else if((!panel&&$('chatbox').hidden)||me.y>0)walk(dt,t)
-  if(updatePose(me,dt,steps,t))move=true
+  if(updatePose(me,dt,games.active()?null:steps,t))move=true
   if(!me.zone&&!me.seat&&me.move)clearHint=t
   for(let g of others.values()){
    let dest=g.target
    if(g.zone!==me.zone){Object.assign(g,dest);continue}
    if(!g.motion)updatePose(g,0)
    if(advancePose(g,dt,t))move=true
-   if(updatePose(g,dt,hypot(g.x-me.x,g.z-me.z)<9?steps:null,t))move=true
+   if(updatePose(g,dt,!games.active()&&hypot(g.x-me.x,g.z-me.z)<9?steps:null,t))move=true
   }
-  if(me.y||balls.length)move=true
+  if(me.y||snowballs.animating())move=true
   const smooth=reduced?1:dt
   const diff=angle(targetYaw-yaw)
-  const delta=ease(0,diff,23,smooth)
+  const delta=snowballs.charging()?diff:ease(0,diff,23,smooth)
   const up=ease(pitch,targetPitch,23,smooth)
   orbitMoving=abs(diff)>.0001||abs(up-pitch)>.0001||boom?.settling
   yaw=angle(yaw+delta);pitch=up
@@ -996,16 +1112,19 @@ window.onkeydown=e=>{
   return
  }
  if(e.key==='Escape'){
+  if(snowballs.charging()){snowballs.cancel();return}
+  if(games.active()&&!panel&&$('chatbox').hidden){games.showMatch();return}
   if(panel||!$('chatbox').hidden)close()
   else if(photo)photoMode()
   else if(!locked)options()
   return
  }
- if(e.target.tagName==='INPUT'||panel||!playingPark)return
+ if(games.active()&&['KeyP','KeyM','KeyB','Home'].includes(e.code))return
+ if(e.target.tagName==='INPUT'||!$('chatbox').hidden||panel||!playingPark)return
  if(e.key==='Enter'&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))return
  if(['Space','Enter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()
  if(!e.repeat){
-  if(e.code==='KeyR'&&!photo)race.open()
+  if(e.code==='KeyR'&&!photo)games.menu()
   if(e.code==='KeyP')photoMode()
   if(e.code==='KeyC')camera()
   if(e.code==='KeyV')camera(shoulder?'Third person':'Shoulder')
@@ -1016,8 +1135,8 @@ window.onkeydown=e=>{
   if(e.code==='KeyF'&&document.fullscreenEnabled)$('full').click()
   if(e.code==='Home')home()
   if(!photo){
-   if(e.code==='KeyQ')snowball()
-   if(e.code==='KeyE'){prompt();action?.fn()}
+   if(e.code==='KeyQ')snowballs.begin('key')
+   if(e.code==='KeyE'){if(games.active())games.interact();else{prompt();action?.fn()}}
    if(e.code==='KeyB')emotes()
    if(e.code==='Enter')chat()
   }
@@ -1027,7 +1146,11 @@ window.onkeydown=e=>{
   keys.add(e.code);if(!e.repeat){pulse.add(e.code);body.classList.add('moved')}
  }
 }
-window.onkeyup=e=>keys.delete(e.code)
+window.onkeyup=e=>{
+ keys.delete(e.code)
+ if(e.code==='KeyQ')snowballs.end('key')
+ if(e.code==='KeyE')games.release()
+}
 window.onblur=stop
 canvas.onwheel=e=>{
  e.preventDefault()
@@ -1051,7 +1174,7 @@ canvas.onpointermove=e=>{
 canvas.onpointerup=e=>{
  if(!drag||e.pointerId!==drag[0])return
  const tap=drag[3]<(e.pointerType==='touch'?9:4)
- if(tap&&giftQR&&playingPark&&!panel&&!photo&&!me.zone&&!race.active()){
+ if(tap&&giftQR&&!me.inField&&playingPark&&!panel&&!photo&&!me.zone&&!race.active()){
   const rect=canvas.getBoundingClientRect()
   const dx=((e.clientX-rect.left)/rect.width-.5)*W/F
   const dy=(.5-(e.clientY-rect.top)/rect.height)*H/F
@@ -1067,6 +1190,7 @@ document.onpointerlockchange=()=>{
  locked=document.pointerLockElement===canvas
  document.body.classList.toggle('lock',locked)
  document.body.classList.remove('moved')
+ if(!locked)snowballs.cancel()
  if(locked)toast('Mouse captured · Esc to release')
 }
 document.addEventListener('mousemove',e=>{if(locked)look(e.movementX,e.movementY)})
@@ -1079,12 +1203,12 @@ function stick(e){
 $('pad').onpointerdown=e=>{padID=e.pointerId;$('pad').setPointerCapture(padID);stick(e)}
 $('pad').onpointermove=stick
 $('pad').onlostpointercapture=()=>{padID=null;walkX=walkY=0;$('stick').style.transform=''}
-$('jump').onclick=jump;$('throw').onclick=snowball
+$('jump').onclick=jump
 $('sprint').onclick=()=>{$('sprint').setAttribute('aria-pressed',sprint=!sprint)}
 window.onresize=resize
 async function init(){
  $('meter').hidden=!metrics
- world=build();giftQR=await paintSign(world.atlas)
+ world=build();fieldWorld={obstacles:[...world.obstacles,...barricades]};giftQR=await paintSign(world.atlas)
  engine=await renderer(canvas,sky,world)
  document.documentElement.classList.toggle('software',!engine.gpu)
  resize();render(false,0)

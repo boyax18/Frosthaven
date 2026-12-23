@@ -2,9 +2,9 @@ function guest([id,name,zone,x,y,z,a,move,emote,seat,code,seen]){
  return {id,name,zone,x,y,z,a,move,emote,seat,outfit:Array.from(code,Number),seen}
 }
 export class ParkSession {
- constructor({room,state,onEvent,onStatus,onPlayers,onPose,onBusy,onError,onRenew,raceInput,onRace}){
-  Object.assign(this,{room,state,onEvent,onStatus,onPlayers,onPose,onBusy,onError,onRenew,raceInput,onRace})
-  this.out=[];this.last=0;this.clock=0;this.first=true;this.active=false;this.ids=new Set()
+ constructor({room,state,onEvent,onStatus,onPlayers,onPose,onBusy,onError,onRenew,raceInput,onRace,gameInput,onGame}){
+  Object.assign(this,{room,state,onEvent,onStatus,onPlayers,onPose,onBusy,onError,onRenew,raceInput,onRace,gameInput,onGame})
+  this.commandSeq=0;this.out=[];this.last=0;this.clock=0;this.first=true;this.active=false;this.ids=new Set()
  }
  connect(){
   this.socket?.close()
@@ -80,6 +80,13 @@ export class ParkSession {
   this.readyAt=Date.now()+115
   return data.slot
  }
+ game(type,values={}){
+  if(!this.active||this.commands?.length>=4)return false
+  this.commands??=[]
+  this.commands.push({...values,type,key:this.id.slice(0,8)+'-'+(++this.commandSeq)})
+  this.poke()
+  return true
+ }
  race(action){if(this.active&&!this.command){this.command=action;this.poke()}}
  send(msg){if(!this.active)return;if(this.out.length<3)this.out.push(msg);this.poke()}
  poke(){
@@ -93,21 +100,23 @@ export class ParkSession {
   if(!this.active||this.busy)return
   this.busy=true
   let delay=550
-  const msg=this.out[0],race=this.command,skate=this.raceInput?.()
+  const cmd=this.commands?.[0],msg=this.out[0],race=this.command,skate=this.raceInput?.()
   try{
    const start=Date.now()
    if(!this.socket&&start>=this.retryAt)this.connect()
    this.readyAt=start+115
-   const d=await this.request('sync',{compact:true,stream:true,state:this.state(),last:this.last,first:this.first,msg,race,skate})
+   const d=await this.request('sync',{compact:true,stream:true,game:{...this.gameInput?.(),cmd},state:this.state(),last:this.last,first:this.first,msg,race,skate})
    if(!this.active)return
    this.ping=Math.max(0,Date.now()-start)
    this.clock=d.now-(start+Date.now())/2
+   if(cmd)this.commands.shift()
    if(msg)this.out.shift()
    if(race)this.command=null
    if(d.error)this.onError(d.error)
    if(d.occupied)this.onBusy()
    this.first=false;this.onStatus('')
    const guests=d.guests.map(guest)
+   this.onGame?.(d,guests,cmd)
    this.onPlayers(guests)
    this.onRace?.(d.heat,race,d.error)
    for(let event of [...d.shared,...d.events]){
@@ -119,20 +128,20 @@ export class ParkSession {
    const active=guests.some(g=>g.move||g.emote||g.y)
    const crowded=guests.length>24
    const cadence=this.live?(crowded?165:125):(crowded?270:185)
-   const interval=skate||d.heat?.start&&!d.heat.until?cadence:d.heat?.lock?320:guests.length===1?900:active?cadence:450
+   const interval=d.match?(d.match.phase==='lobby'||d.match.phase==='results'?400:cadence):skate||d.heat?.start&&!d.heat.until?cadence:d.heat?.lock?320:guests.length===1?900:active?cadence:450
    // Count the round trip toward the interval. Send changes queued in flight promptly.
    delay=Math.max(12,(this.urgent?115:interval)-(Date.now()-start))
    if(msg?.kind==='report'&&!d.error)this.onError('Report saved for review.')
   }catch(e){
    if(!this.active)return
    if(e.code===401){
-    try{await this.join(this.name);this.onRenew(this.id);this.onStatus('Rejoined the park');delay=220}
+    try{this.commands=[];await this.join(this.name);this.onRenew(this.id);this.onStatus('Rejoined the park');delay=220}
     catch{this.onStatus('Trying to rejoin…');delay=2400}
    }else if(e.code===429)delay=115
    else{this.onStatus('Reconnecting…');delay=2100}
   }finally{
    this.busy=false;this.urgent=false
-   if(this.active)this.timer=setTimeout(()=>this.sync(),document.hidden?6000:this.out.length||this.command?Math.max(this.readyAt-Date.now(),Math.min(delay,230)):delay)
+   if(this.active)this.timer=setTimeout(()=>this.sync(),document.hidden?6000:this.out.length||this.command||this.commands?.length?Math.max(this.readyAt-Date.now(),Math.min(delay,230)):delay)
   }
  }
  leave(){
