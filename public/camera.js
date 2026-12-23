@@ -8,8 +8,9 @@ export function ease(x,y,rate,dt){
 export function orbit(player,world,view,dt,previous){
  const {x,z,zone,seat,y}=player
  const {yaw,pitch,distance,side}=view
- const pivot=(seat?1.09:1.46)+y*.84
- if(view.first)return {eye:[x,(seat?.677+.683*stature(player.outfit):1.66*stature(player.outfit))+y,z],angle:pitch,arm:0,offset:0}
+ const drop=.36*(player.motion?.duck??+!!player.crouch)
+ const pivot=(seat?1.09:1.46-drop)+y*.84
+ if(view.first)return {eye:[x,(seat?.677+.683*stature(player.outfit):1.66*stature(player.outfit)-drop)+y,z],angle:pitch,arm:0,offset:0}
  const goal=min(zone?3.05:8,distance*(side?.6:1))
  const length=ease(previous?.length??goal,goal,14,dt)
  const sx=sin(yaw),cz=cos(yaw)

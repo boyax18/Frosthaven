@@ -106,7 +106,9 @@ test('the release resolves all imports, including WebAssembly, under the same as
  await check(new URL(html.match(/href="([^"]+\.css)"/)[1],root))
  assert.ok(seen.has(new URL('./gifts.js',entry).href))
  assert.ok(seen.has(new URL('./gift.webp',entry).href))
- assert.equal(seen.size,25)
+ assert.ok(seen.has(new URL('./capture.js',entry).href))
+ assert.ok(seen.has(new URL('./voice.js',entry).href))
+ assert.equal(seen.size,27)
 })
 test('winter selections and the snowball throw survive a compact multiplayer update',async()=>{
  const {palette}=await import('../public/world.js')

@@ -1,4 +1,5 @@
 import {WebSocketServer} from 'ws'
+import {voiceState,relayVoice} from './voice.mjs'
 import {serveGuest} from './channel.mjs'
 import http from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
@@ -41,7 +42,7 @@ function attachLive(server,db){
      db.prepare('DELETE FROM guests WHERE id=? AND seen=?').bind(ws.guest,seen).run()
     },8500).unref()
    })
-   serveGuest(ws,db,api,(name,row,stream,known,scope)=>{
+   serveGuest(ws,db,api,(name,row,stream,known,scope,state,voice)=>{
     if(ws.readyState!==1)return
     idle.refresh()
     if(!peers){
@@ -51,9 +52,10 @@ function attachLive(server,db){
      peers.add(ws)
     }
     ws.guest=row[0];ws.scope=scope
+    voiceState(ws,state,voice)
     ws.roster=stream?known:null
     const packed=JSON.stringify(row)
-    const pose=packed.slice(0,packed.lastIndexOf(','))
+    const pose=JSON.stringify([...row.slice(0,11),row[12]])
     if(previous===pose)return
     previous=pose
     const frame=JSON.stringify({pose:row})
@@ -63,7 +65,7 @@ function attachLive(server,db){
      peer.send(frame)
      peer.roster.set(row[0],packed)
     }
-   })
+   },data=>relayVoice(ws,peers,data))
   })
  })
 }

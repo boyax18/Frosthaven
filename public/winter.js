@@ -62,7 +62,7 @@ export function throwDistance(power){
 }
 export function launchBall(p,angle,range,t,who){
  const distance=Number.isFinite(range)?Math.max(3,Math.min(20,range)):12
- return {x:p.x,z:p.z,y:1.36+p.y,a:Number.isFinite(angle)?angle:0,range:distance,t,who,duration:Math.round(275+distance*37)}
+ return {x:p.x,z:p.z,y:1.36+p.y-(p.crouch?.34:0),a:Number.isFinite(angle)?angle:0,range:distance,t,who,duration:Math.round(275+distance*37)}
 }
 export function flight(b,f){
  const d=b.range*f
@@ -75,7 +75,7 @@ export function traceBall(b,from,to,blocks,targets=[]){
   const f=from+(to-from)*i/n,point=flight(b,f),[x,y,z]=point
   if(obstruction(x,z,.09,blocks,y))return {point,f}
   for(const p of targets){
-   if(p.id!==b.who&&y>=p.y-.08&&y<=p.y+1.87&&Math.hypot(x-p.x,z-p.z)<.52)return {point,f,hit:p}
+   if(p.id!==b.who&&y>=p.y-.08&&y<=p.y+(p.crouch?1.51:1.87)&&Math.hypot(x-p.x,z-p.z)<.52)return {point,f,hit:p}
   }
  }
  if(to>=1)return {point:flight(b,1),f:1}

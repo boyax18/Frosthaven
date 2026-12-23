@@ -214,3 +214,20 @@ test('each stadium is cached separately and the normal park has no stadium overl
  assert.ok(!fieldClear(0,0,'hide')&&fieldClear(0,0,'battle'))
  assert.ok(fieldClear(2.25,0,'battle')&&!fieldClear(2.25,0,'freeze'))
 })
+
+test('stationary crouch replicates in matches and lowers snowball launch and hit height',async t=>{
+ const {users,sync}=await fixture(t,'battle',2,false,false)
+ const a=users[0].id,b=users[1].id
+ const {match,guests}=await sync(a)
+ const pose={...guests.find(q=>q.id===a),crouch:true,round:match.round,rev:match.rev}
+ await sync(a,null,{},pose)
+ const p=(await sync(b)).guests.find(q=>q.id===a)
+ assert.equal(p.crouch,true)
+ const high=launchBall({...p,crouch:false},0,8,0,a),low=launchBall(p,0,8,0,a)
+ assert.ok(high.y-low.y>.3)
+ const target={id:b,x:p.x,y:0,z:p.z-1.65}
+ assert.equal(traceBall(high,0,.2,[],[target]).hit,target)
+ assert.ok(!traceBall(high,0,.2,[],[{...target,crouch:true}])?.hit)
+ await sync(a,null,{},{...pose,crouch:false})
+ assert.equal((await sync(b)).guests.find(q=>q.id===a).crouch,false)
+})

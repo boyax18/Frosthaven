@@ -1,25 +1,25 @@
-function guest([id,name,zone,x,y,z,a,move,emote,seat,code,seen]){
- return {id,name,zone,x,y,z,a,move,emote,seat,outfit:Array.from(code,Number),seen}
+function guest([id,name,zone,x,y,z,a,move,emote,seat,code,seen,low]){
+ return {id,name,zone,x,y,z,a,move,emote,seat,crouch:low===1,outfit:Array.from(code,Number),seen}
 }
 export class ParkSession {
- constructor({room,state,onEvent,onStatus,onPlayers,onPose,onBusy,onError,onRenew,raceInput,onRace,gameInput,onGame,onSent}){
-  Object.assign(this,{room,state,onEvent,onStatus,onPlayers,onPose,onBusy,onError,onRenew,raceInput,onRace,gameInput,onGame,onSent})
+ constructor({room,state,onEvent,onStatus,onPlayers,onPose,onBusy,onError,onRenew,raceInput,onRace,gameInput,onGame,onSent,voice}){
+  Object.assign(this,{room,state,onEvent,onStatus,onPlayers,onPose,onBusy,onError,onRenew,raceInput,onRace,gameInput,onGame,onSent,voice})
   this.commandSeq=0;this.out=[];this.last=0;this.clock=0;this.first=true;this.active=false;this.ids=new Set()
  }
  connect(){
-  this.socket?.close()
+  this.voice?.channel(null);this.socket?.close()
   this.live=false;this.retryAt=Date.now()+15000
   if(typeof WebSocket==='undefined')return
   const secure=location.protocol==='https:'
   if(!secure&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname))return
   try{
    const ws=new WebSocket((secure?'wss://':'ws://')+location.host+'/api/live')
-   const known=new Map()
-   this.socket=ws
+   const known=this.roster=new Map()
+   this.socket=ws;ws.binaryType="arraybuffer"
    const stop=()=>{
     if(ws!==this.socket)return
     if(this.live&&this.active)this.onStatus?.('Reconnecting…')
-    this.socket=null;this.live=false;this.retryAt=Date.now()+5000
+    this.voice?.channel(null);this.socket=null;this.live=false;this.retryAt=Date.now()+5000
     this.pending?.reject(new Error('Disconnected'))
     this.pending=null
     if(ws.readyState<2)ws.close()
@@ -28,6 +28,7 @@ export class ParkSession {
    ws.onmessage=({data})=>{
     if(ws!==this.socket||!this.active&&!this.pending)return
     try{
+     if(data instanceof ArrayBuffer){this.voice?.receive(data);return}
      const {code,state,pose}=JSON.parse(data)
      if(pose){
       if(known.has(pose[0])){
@@ -43,7 +44,7 @@ export class ParkSession {
       for(const id of state.left)known.delete(id)
       for(const row of state.guests)known.set(row[0],row)
       state.guests=Array.from(known.values())
-      this.live=true;resolve(state)
+      this.live=true;this.voice?.channel(state.voiceRoom||null);resolve(state)
      }
      this.pending=null
     }catch{stop()}
@@ -51,6 +52,7 @@ export class ParkSession {
   }catch{this.socket=null}
  }
  async request(op,extra={}){
+  if(op==='sync'&&this.socket?.readyState===1&&this.voice)extra.voice=this.voice.settings(this.roster)
   const body=JSON.stringify({op,room:this.room,id:this.id,token:this.token,...extra})
   const ws=this.socket
   if(op==='sync'&&ws?.readyState===1){
@@ -63,7 +65,7 @@ export class ParkSession {
     })
    }catch(e){
     if(e.code)throw e
-    this.socket=null;this.pending=null;this.live=false;this.retryAt=Date.now()+5000
+    this.voice?.channel(null);this.socket=null;this.pending=null;this.live=false;this.retryAt=Date.now()+5000
     ws.close()
     // Reconnect through HTTP. Do not submit an unacknowledged chat twice.
     if(extra.msg){this.out.shift();this.onSent?.(extra.msg,false);this.onError('Connection lost. Check chat history before resending.');throw e}
@@ -151,7 +153,7 @@ export class ParkSession {
  }
  leave(){
   if(!this.active)return
-  this.active=false;clearTimeout(this.timer);this.socket?.close()
+  this.voice?.channel(null);this.active=false;clearTimeout(this.timer);this.socket?.close()
   navigator.sendBeacon('/api/park',new Blob([JSON.stringify({op:'leave',id:this.id,token:this.token,room:this.room})],{type:'application/json'}))
  }
 }

@@ -6,6 +6,7 @@ import {scoreboard} from './arena.js'
 import {previewPose,updatePose,onRink,receivePose,advancePose} from './motion.js'
 import {orbit,ease} from './camera.js'
 import './icons.js'
+import {createVoice} from './voice.js'
 import {ParkSession} from './network.js'
 import {build,liveMesh,palette,cabinObstacles,cabinSeats} from './world.js'
 import {paintSign,hitsSign,present,message,qrLabel} from './gifts.js'
@@ -156,7 +157,7 @@ let others=new Map(),notes=[],wishes=[],gifts=read('gifts',[]),muted=new Set(),b
 let homes=Array.from({length:9},(_,id)=>({style:id%4,on:true})),recent='',seatOrigin=null,emoteEnd=0,boost=0,action=null,edit=false,selectedPlayer='',lastEvent=0,treeUntil=0,fireworks=[],lastSec=-1
 let noticeTimer
 function toast(s){$('notice').textContent=s;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').textContent='',3100)}
-function state(){if(games.active()&&games.origin())return games.origin().pose;let {x,y,z,a,move,seat,emote,zone,outfit}=me;return race.snapshot({x,y,z,a,move,seat,emote,zone,outfit})}
+function state(){if(games.active()&&games.origin())return games.origin().pose;let {x,y,z,a,move,seat,emote,zone,outfit,crouch}=me;return race.snapshot({x,y,z,a,move,seat,emote,zone,outfit,crouch})}
 // Blocked players remain anonymous physical participants in a match.
 function guestPose(p){
  if(games.active()){
@@ -165,7 +166,7 @@ function guestPose(p){
  }
  const old=others.get(p.id),prev=old?.target
  const q=receivePose(old,p,performance.now())
- if(old!==q||prev.name!==p.name||prev.x!==p.x||prev.z!==p.z||prev.y!==p.y||prev.a!==p.a||prev.move!==p.move||prev.emote!==p.emote||p.outfit.some((n,i)=>n!==prev.outfit[i]))dirty=true
+ if(old!==q||prev.crouch!==p.crouch||prev.name!==p.name||prev.x!==p.x||prev.z!==p.z||prev.y!==p.y||prev.a!==p.a||prev.move!==p.move||prev.emote!==p.emote||p.outfit.some((n,i)=>n!==prev.outfit[i]))dirty=true
  return q
 }
 function streamedPose(p){
@@ -198,8 +199,8 @@ function event(e){
   if(to===me.id){let gift=['a gold star','a Christmas stocking','a teddy bear','a box of chocolates'][n];gifts.push(nickname+' gave you '+gift);gifts=gifts.slice(-25);save('gifts',gifts);toast(gifts.at(-1))}
   if(who===me.id)toast('Gift delivered!')
  }else if(kind==='ball'&&age<2){
-  const [x,z,a,zone,range,y=0]=JSON.parse(content)
-  if(zone===me.zone&&who!==me.id)snowballs.add(launchBall({x,z,y},a,range,stamp,who))
+  const [x,z,a,zone,range,y=0,crouch=false]=JSON.parse(content)
+  if(zone===me.zone&&who!==me.id)snowballs.add(launchBall({x,z,y,crouch},a,range,stamp,who))
  }else if(kind==='build'){buildCount++;if(age<4)toast(nickname+' helped with the snowman!')}
  else if(kind==='tree'&&age<10){treeUntil=performance.now()+10000-age*1000;burst()}
  else if(kind==='decor'||kind==='switch'){
@@ -209,8 +210,11 @@ function event(e){
  dirty=true
 }
 let net
+const voice=createVoice({me,toast,session:()=>net,muted,blocked,
+ name:id=>games.member(id)?.name||others.get(id)?.name,
+ publicPark:()=>room==='plaza'})
 function makeSession(){
- return new ParkSession({room,state,gameInput:games.input,onGame:games.receive,onSent:chatAck,raceInput:race.raceInput,onRace:race.receive,onRenew:id=>{me.id=id},onEvent:event,onPlayers:guests,onPose:streamedPose,onError:toast,onBusy:()=>{stand();toast('That seat is taken.')},onStatus:s=>$('net').textContent=s})
+ return new ParkSession({room,voice,state,gameInput:games.input,onGame:games.receive,onSent:chatAck,raceInput:race.raceInput,onRace:race.receive,onRenew:id=>{me.id=id},onEvent:event,onPlayers:guests,onPose:streamedPose,onError:toast,onBusy:()=>{stand();toast('That seat is taken.')},onStatus:s=>$('net').textContent=s})
 }
 function emit(kind,text='',more={}){
  if(!net?.active)return
@@ -257,7 +261,7 @@ $('entry').onsubmit=async e=>{
 }
 window.addEventListener('pagehide',()=>net?.leave())
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)net?.poke()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)voice.stop();else net?.poke()})
 function showcase(){return !playingPark||panel==='dress'}
 function stop(){
  snowballs.cancel();games.release()
@@ -453,7 +457,7 @@ function people(){
  }
  if(players.length===1)el(p,'p','Invite someone to join you.')
  btn(p,'Chat history',historyView,'row')
- if(blocked.size)btn(p,'Unblock all ('+blocked.size+')',()=>{blocked.clear();people()},'row')
+ if(blocked.size)btn(p,'Unblock all ('+blocked.size+')',()=>{blocked.clear();net.poke();people()},'row')
  if(gifts.length){el(p,'div','Your gifts','label');for(let g of gifts.slice(-6).reverse())el(p,'p',g)}
 }
 function profile(g,message){
@@ -462,11 +466,11 @@ function profile(g,message){
   let w=dialog('gift','Gift for '+g.name)
   ;['Gold star','Christmas stocking','Teddy bear','Chocolate box'].forEach((v,i)=>btn(w,v,()=>{if(emit('gift','',{to:g.id,choice:i}))close()},'row'))
  },'primary')
- btn(p,muted.has(g.id)?'Unmute':'Mute chat',()=>{if(muted.has(g.id))muted.delete(g.id);else muted.add(g.id);talking.delete(g.id);people()},'row')
- btn(p,'Block for this visit',()=>{blocked.add(g.id);others.delete(g.id);talking.delete(g.id);dirty=true;people()},'row')
+ btn(p,muted.has(g.id)?'Unmute':'Mute chat and voice',()=>{if(muted.has(g.id))muted.delete(g.id);else muted.add(g.id);talking.delete(g.id);voice.silence(g.id);net.poke();people()},'row')
+ btn(p,'Block for this visit',()=>{blocked.add(g.id);others.delete(g.id);talking.delete(g.id);voice.silence(g.id);net.poke();dirty=true;people()},'row')
  btn(p,'Report player',()=>{
   let w=dialog('report','Report '+g.name);el(w,'p','Includes up to five recent messages visible to you for the park owner to review.')
-  for(let v of ['Harassment','Spam','Inappropriate content'])btn(w,v,()=>{if(emit('report',v,{to:g.id,messageId:message?.messageId,parkSeq:message?.parkSeq})){muted.add(g.id);talking.delete(g.id);close()}},'row')
+  for(let v of ['Harassment','Spam','Inappropriate content'])btn(w,v,()=>{if(emit('report',v,{to:g.id,messageId:message?.messageId,parkSeq:message?.parkSeq})){muted.add(g.id);talking.delete(g.id);voice.silence(g.id);net.poke();close()}},'row')
  },'row')
  btn(p,'Back to players',people,'link')
 }
@@ -569,7 +573,7 @@ function emotes(){
 $('emote').onclick=emotes
 function travel(x,z,face,elevation=.02){
  if(games.active())return
- stand();close();stop()
+ stand();close();stop();setCrouch(false)
  Object.assign(me,{x,z,zone:0,a:angle(PI-face),seat:null,y:0,move:0,emote:0})
  aim(face,elevation);lens=1;vx=vz=jumpV=0;dirty=true;net.poke()
 }
@@ -589,7 +593,8 @@ function guide(){
  ['Frozen pond','Head straight past the tree from the entrance. Step onto the ice to glide.'],
  ['Market','Take the left path for hot cocoa and festive outfits. Look for a snowman to build near the tree.'],
  ['Treasure hunt',found.size+' / 5 violet presents found. Look along paths and near the forest.'],
- ['Controls','WASD to walk, Shift to run, Space to jump. Drag to look or click to capture the mouse. Scroll or use + and − for distance. C switches first and third person. V toggles shoulder view. X swaps sides.'],
+ ['Voice chat','Open Chat to turn your mic and speakers on or off separately. Voice is shared with everyone listening in the displayed channel, including both teams. A moving wave means someone is speaking.'],
+ ['Controls','WASD to walk, Shift to run, Z to crouch or stand, Space to jump. Hold Shift while crouched to sneak faster. Drag to look or click to capture the mouse. Scroll or use + and − for distance. C switches first and third person. V toggles shoulder view. X swaps sides.'],
  ['With friends','Enter to chat, B for emotes and hold Q or drag the snowball button to aim. Release to throw. Open Players to invite, give gifts or manage chat. P takes you to photo mode.']
  ]){el(p,'div',heading,'label');el(p,'p',desc)}
  el(p,'p','Shared fireworks every midnight in Manila. Christmas in '+countdown()+'.')
@@ -615,7 +620,7 @@ function treeMenu(){
 }
 function photoMode(){
  if(panel)close()
- unlock();photo=!photo;body.classList.toggle('photography',photo);$('photoTools').hidden=!photo
+ unlock();if(!photo)voice.stop();photo=!photo;body.classList.toggle('photography',photo);$('photoTools').hidden=!photo
 }
 $('photo').onclick=$('endphoto').onclick=photoMode
 $('snap').onclick=()=>{
@@ -626,6 +631,7 @@ $('snap').onclick=()=>{
 }
 function home(slot=0){
  if(games.active())return
+ setCrouch(false)
  Object.assign(me,{x:[0,1.16,-1.16,2.32,-2.32][slot%5],z:10.86+Math.floor(slot/5)*1.045,y:0,move:0,a:PI,zone:0,seat:null,emote:0})
  aim(0,.16);lens=1;jumpV=0;dirty=true;stop();net?.poke()
 }
@@ -651,11 +657,23 @@ function stand(){
  if(me.seat&&seatOrigin){[me.x,me.z]=seatOrigin}
  me.seat=null;seatOrigin=null;dirty=true;net?.poke()
 }
+function setCrouch(value){
+ me.crouch=value
+ $('crouch').setAttribute('aria-pressed',String(value))
+ $('crouch').textContent=value?'Stand':'Duck'
+ dirty=true
+}
+function toggleCrouch(){
+ if(!games.free()||race.active()||me.y||jumpV||panel||!$('chatbox').hidden)return
+ if(me.seat)stand()
+ setCrouch(!me.crouch);me.emote=0;net.poke()
+}
+$('crouch').onclick=toggleCrouch
 function jump(){
  if(!games.free())return
  if(race.active()){race.jump();return}
  if(me.seat){stand();return}
- if(me.y<.001&&!jumpV){jumpV=5.72;me.emote=0;me.y=.01;dirty=true;net.poke()}
+ if(me.y<.001&&!jumpV){setCrouch(false);jumpV=5.72;me.emote=0;me.y=.01;dirty=true;net.poke()}
 }
 function portal(d,enter){
  stand();me.emote=0;me.y=0;jumpV=0
@@ -667,7 +685,7 @@ const race=createRacing({me,net:()=>net,names:()=>others,panel:()=>panel,dialog,
  sign:(...args)=>{scoreboard(world.board,...args);engine.updateBoard(world.board);dirty=true},
  prepare:()=>{
   if(photo)photoMode()
-  close();unlock();stand();me.zone=0;me.emote=0;boost=0;jumpV=0;sprint=false;me.y=0
+  close();unlock();stand();setCrouch(false);me.zone=0;me.emote=0;boost=0;jumpV=0;sprint=false;me.y=0
   $('sprint').setAttribute('aria-pressed',false)
   clearTimeout(noticeTimer);$('notice').textContent='';dirty=true
  },
@@ -713,7 +731,7 @@ const games=createGames({me,net:()=>net,others:()=>others,race,panel:()=>panel,d
  transition(){others.clear();boom=null;snowballs.clear();dirty=true},
  prepare(mode){
   if(photo)photoMode()
-  close();unlock();stand();snowballs.clear()
+  close();unlock();stand();setCrouch(false);snowballs.clear()
   const saved={pose:state(),view:[yaw,pitch,third,shoulder,lens],notes}
   notes=[];resetChat();steps=[];boost=jumpV=0;sprint=false;$('sprint').setAttribute('aria-pressed',false)
   Object.assign(me,{zone:0,seat:null,y:0,emote:0,move:0,inField:true,playground:mode!=='hide'})
@@ -722,13 +740,14 @@ const games=createGames({me,net:()=>net,others:()=>others,race,panel:()=>panel,d
  },
  restore(saved){
   close();unlock();snowballs.clear();others.clear();steps=[];jumpV=0
-  Object.assign(me,saved.pose,{inField:false,playground:false,motion:null,move:0,y:0,emote:0})
+  setCrouch(false);Object.assign(me,saved.pose,{inField:false,playground:false,motion:null,move:0,y:0,emote:0})
   const [a,b,c,d,e]=saved.view
   third=c;shoulder=d;lens=e;aim(a,b);updateMode()
   resetChat();notes=saved.notes
   $('interact').hidden=true;dirty=true
  },
  place(pos,spawn){
+  setCrouch(!!pos.crouch)
   Object.assign(me,{x:pos.x,y:pos.y,z:pos.z,a:pos.a,move:0,motion:null})
   if(spawn){aim(angle(PI-pos.a),-.08);stop()}
   jumpV=0;dirty=true
@@ -774,7 +793,7 @@ function prompt(){
   for(let s of seats){
    if([...others.values()].some(g=>g.seat===s.seat))continue
    near(s.x,s.z,1.76,'Sit down',()=>{
-    seatOrigin=[me.x,me.z];Object.assign(me,s);me.move=0;me.emote=0;aim(-s.a+.18,-.17);dirty=true;net.poke()
+    setCrouch(false);seatOrigin=[me.x,me.z];Object.assign(me,s);me.move=0;me.emote=0;aim(-s.a+.18,-.17);dirty=true;net.poke()
    })
   }
   if(me.zone){
@@ -837,7 +856,8 @@ function walk(dt,t,aiming=false){
  if(me.seat&&(r||f))stand()
  if(aiming){me.a=angle(PI-targetYaw);me.emote=0}
  let ice=onRink(me)
- let speed=(running?6.14:3.13)*(boost>t?1.31:1)*(ice?1.45:1)/max(1,hypot(f,r))
+ const pace=me.crouch?(running?4.15:2.35):(running?7.5:3.6)
+ const speed=min(me.inField?9:14.3,pace*(boost>t?1.31:1)*(ice?1.45:1))/max(1,hypot(f,r))
  let push=ice?1-Math.exp(-dt*2.1):1
  vx+=((f*sin(yaw)+r*cos(yaw))*speed-vx)*push
  vz+=((-f*cos(yaw)+r*sin(yaw))*speed-vz)*push
@@ -858,7 +878,7 @@ function walk(dt,t,aiming=false){
   return
  }
  if(!aiming&&(me.emote!==6||t>=emoteEnd)){me.a=Math.atan2(dx,dz);me.emote=0}
- if(!me.move)net.poke()
+ if(me.move!==(running?2:1))net.poke()
  me.move=running?2:1;dirty=true
  if(ice&&t-lastIce>12000){toast('Frozen pond · Glide on the ice');lastIce=t}
 }
@@ -980,7 +1000,7 @@ function updateLabels(){
   let talk=talking.get(p.id)
   let first=p===me&&!third
   if(first&&!talk)continue
-  let point=first?[innerWidth/2,innerHeight*.42,1]:project(p.x-cam[0],p.y+(p.seat?1.88:2.11)*stature(p.outfit)-cam[1],cam[2]-p.z,focal(innerWidth,innerHeight),innerWidth,innerHeight)
+  let point=first?[innerWidth/2,innerHeight*.42,1]:project(p.x-cam[0],p.y-.36*(p.motion?.duck||0)+(p.seat?1.88:2.11)*stature(p.outfit)-cam[1],cam[2]-p.z,focal(innerWidth,innerHeight),innerWidth,innerHeight)
   if(!point||point[0]<0||point[0]>innerWidth||point[1]<0||point[1]>innerHeight||point[2]<innerHeight*.032)continue
   if(p!==me&&!talk&&others.size>10&&hypot(p.x-me.x,p.z-me.z)>8)continue
   if(p!==me&&!me.zone){
@@ -994,6 +1014,8 @@ function updateLabels(){
   let id='tag'+p.id,n=$(id)
   if(!n){n=el(root,'div','','tag');n.id=id}
   const role=games.member(p.id)?.role||''
+  const speaking=voice.speaking(p.id)
+  if(n.classList.contains('speaking')!==speaking){n.classList.toggle('speaking',speaking);n.dim=null}
   if(n.dataset.name!==p.name||n.dataset.role!==role||n.dataset.said!==(talk?.text||'')){
    n.replaceChildren();n.dataset.name=p.name;n.dataset.said=talk?.text||''
    if(talk)el(n,'span',talk.text)
@@ -1192,6 +1214,7 @@ window.onkeydown=e=>{
   if(e.code==='KeyF'&&document.fullscreenEnabled)$('full').click()
   if(e.code==='Home')home()
   if(!photo){
+   if(e.code==='KeyZ')toggleCrouch()
    if(e.code==='KeyQ')snowballs.begin('key')
    if(e.code==='KeyE'){if(games.active())games.interact();else{prompt();action?.fn()}}
    if(e.code==='KeyB')emotes()

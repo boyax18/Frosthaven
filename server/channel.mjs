@@ -1,7 +1,11 @@
 // Each socket is bound to a guest and a room. D1 keeps separate Workers in sync.
-export function serveGuest(socket,db,api,onSync){
+export function serveGuest(socket,db,api,onSync,onAudio){
  let bound,previous=new Map(),busy=false
  socket.addEventListener('message',async ({data})=>{
+  if(typeof data!=='string'&&onAudio){
+   if(bound&&data.byteLength===480)onAudio(data)
+   return
+  }
   if(busy||typeof data!=='string'||data.length>4096)return socket.close(1008,'Invalid frame')
   busy=true
   try{
@@ -23,7 +27,7 @@ export function serveGuest(socket,db,api,onSync){
     }
     state.left=Array.from(previous.keys()).filter(id=>!next.has(id))
     state.guests=delta;previous=next
-    if(own)onSync?.(body.room,own,body.stream===true,next,state.match?.mode||'park')
+    if(own)onSync?.(body.room,own,body.stream===true,next,state.match?.mode||'park',state,body.voice)
    }
    socket.send(JSON.stringify({code:response.status,state}))
   }catch{socket.close(1011,'Session interrupted')}

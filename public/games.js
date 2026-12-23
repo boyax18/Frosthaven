@@ -217,7 +217,7 @@ export function createGames(ctx){
  function input(){
   if(!match)return
   const {x,y,z,a,move}=me
-  return {round:match.round,after:seenSeq,pose:{round:match.round,rev:match.rev,x,y,z,a,move,rescue:rescuing}}
+  return {round:match.round,after:seenSeq,pose:{round:match.round,rev:match.rev,x,y,z,a,move,crouch:!!me.crouch,rescue:rescuing}}
  }
  function member(id){return match?.members.find(p=>p.id===id)}
  return {menu,showMatch,receive,frame,input,active,free,watching,canThrow,member,prompt,interact,release,send,

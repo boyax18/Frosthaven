@@ -420,3 +420,56 @@ body:has(#dialog:not([hidden])) #lobbyTools,.typing #lobbyTools{display:none}
 @media(min-width:801px) and (max-width:1070px){
  .inMatch #view span,.inMatch #view kbd{display:none}
 }
+
+/* Keep the snow visible between lines. Only interactive controls have a fill. */
+#chatbox{background:transparent;box-shadow:none;border:0;backdrop-filter:none;color:white}
+#chatbox strong,#chatLog,#chatLog .speaker,#voiceAudience{
+ text-shadow:0 1px 2px #001126,0 0 4px #001126,0 0 7px #001126,1px 1px 1px #001126,-1px -1px 1px #001126
+}
+#chatLog{font-weight:600}
+#chatLog time,#chatLog .system{color:#eef8ff}
+#chatbox input,#chatbox button{background:#071a33e8}
+#chatbox input::placeholder{color:#c3d3e6}
+#chatbox input{min-width:0}
+#chatbox button:hover{background:#234167}
+#crouch,.competing #crouch{display:none}
+@media(pointer:coarse),(max-width:680px){
+ #crouch{display:flex;height:44px;width:48px;position:absolute;bottom:61px;right:0;font-size:.76rem;touch-action:manipulation}
+ #crouch[aria-pressed=true],#sprint[aria-pressed=true]{background:#155453;color:#c6ffee;border-color:#89f1e0}
+}
+@media(max-width:360px){
+ #mobileActions{gap:4px;right:9px}
+ #pad{left:10px;width:96px;height:96px}
+}
+@media(max-height:560px){#interact{bottom:112px}}
+
+/* Independent voice controls, also accessible while the message composer is closed. */
+#voiceTools button{flex:1;gap:7px;white-space:nowrap}
+#voiceAudience{font-size:.78rem;font-weight:650;align-self:stretch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#voiceDock{position:fixed;left:3vw;bottom:96px;display:flex;gap:5px;align-items:center;z-index:5;pointer-events:none}
+#voiceDock button{height:40px;min-width:40px;background:#0a1d39ed;position:relative}
+#voiceTools button{position:relative}
+#voiceTools svg,#voiceDock svg{height:18px;width:18px}
+#voiceTools button[aria-pressed=false] svg,#voiceDock button[aria-pressed=false] svg{opacity:.7}
+#voiceTools button[aria-pressed=true],#voiceDock button[aria-pressed=true]{background:#095253;color:#cdffed;border-color:#83ebda}
+#voiceDock button[aria-pressed=false]:after{content:'';position:absolute;width:23px;height:2px;transform:rotate(45deg);background:#ffccbe;box-shadow:0 1px 1px #061529}
+#nowSpeaking:not(:empty){background:#081c34ed;border-radius:16px;padding:6px 10px;font-size:.78rem;color:#d6fff6;max-width:min(45vw,280px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag.speaking:before,#nowSpeaking.active:before{content:'';display:inline-block;width:3px;height:13px;background:#73ffce;box-shadow:-5px 0 #73ffce,5px 0 #73ffce,0 0 6px #048472;margin:0 11px 0 6px;vertical-align:middle;border-radius:3px}
+#quickMic.speaking,#mic.speaking{outline:2px solid #7affd7;box-shadow:0 0 13px #52edbe85}
+@media(prefers-reduced-motion:no-preference){
+ .tag.speaking:before,#nowSpeaking.active:before{animation:audioWave .35s ease-in-out infinite alternate}
+ @keyframes audioWave{to{box-shadow:-5px 0 0 -1px #73ffce,5px 0 0 -1px #73ffce;transform:scaleY(.48)}}
+}
+.typing #voiceDock{display:none}
+@media(max-width:800px),(max-height:650px),(pointer:coarse){
+ #voiceDock{bottom:auto;top:132px;left:auto;right:13px;flex-direction:row-reverse}
+ .inMatch #voiceDock{top:128px}
+ #voiceDock button{height:38px;min-width:38px}
+}
+.competing #voiceDock{left:auto;right:12px;top:36%;bottom:auto;flex-direction:row-reverse}
+@media(max-height:460px){
+ #voiceDock,.inMatch #voiceDock{top:116px}
+ #chatbox{max-height:95dvh;padding:6px}
+ #chatbox .line{flex-shrink:0}
+ #chatLog{min-height:36px}
+}

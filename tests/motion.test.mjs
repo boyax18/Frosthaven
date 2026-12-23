@@ -110,3 +110,23 @@ test('streamed steps stay smooth across frames, ignore repeats and settle after 
  assert.equal(warp.x,16)
  assert.equal(warp.vx,0)
 })
+
+test('crouching lowers hips, bends knees, permits walking and eases back to standing',()=>{
+ const p={...player(),move:0}
+ updatePose(p,0)
+ const standing=bodyPose(p,0)
+ p.crouch=true
+ for(let n=0;n<32;n++)updatePose(p,1/60)
+ const low=bodyPose(p,1)
+ assert.ok(standing.hip-low.hip>.31)
+ assert.ok(legPose(low,1).kneeZ>legPose(standing,1).kneeZ+.21)
+ assert.equal(legPose(low,1).h,.119)
+ p.move=2
+ for(let n=0;n<19;n++){p.z-=4.15/60;updatePose(p,1/60)}
+ const moving=bodyPose(p,2)
+ assert.ok(moving.duck===1&&moving.step>.9&&moving.run>.8)
+ assert.notEqual(legPose(moving,-1).z,legPose(moving,1).z)
+ p.crouch=false;p.move=0
+ for(let n=0;n<40;n++)updatePose(p,1/60)
+ assert.equal(p.motion.duck,0)
+})

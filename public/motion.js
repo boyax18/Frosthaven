@@ -19,6 +19,8 @@ export function updatePose(p,dt,prints=null,ms=0){
  const q=teleport?{cycle:0,weight:0,run:0,angle:p.a,bank:0,land:0,rise:0,tuck:0,ice:+ice,fold:+seated,gesture:0,gain:0,age:0,foot:0,travel:0}:old
  const changeSeat=!teleport&&seated!==q.seated
  const ground=!seated&&!air
+ const duck=ground&&p.crouch?1:0
+ q.duck=teleport?duck:blend(q.duck??0,duck,16,dt)
  const velocity=!teleport&&!changeSeat&&dt>0?distance/dt:0
  const speed=ground&&p.move?velocity:0
  const target=clamp(speed/(ice?1.25:1.55))
@@ -36,7 +38,7 @@ export function updatePose(p,dt,prints=null,ms=0){
  q.tuck=blend(q.tuck,air?clamp(p.y*2.5+.22):0,20,dt)
  q.rise=blend(q.rise,air?((p.y>=(q.y??0))?1:-1):0,14,dt)
  if(speed>.025){
-  const length=mix(mix(.84,1.47,q.run),2.68,q.ice)
+  const length=mix(mix(.84,1.47,q.run),2.68,q.ice)*(1-.23*q.duck)
   const before=q.cycle
   q.cycle+=min(distance,dt*(running?10:5))/(2*length)
   // A foot changes from swing to stance once per half-cycle.
@@ -56,7 +58,7 @@ export function updatePose(p,dt,prints=null,ms=0){
  if(!em&&!q.gain)q.gesture=0
  Object.assign(q,{x:p.x,y:p.y,z:p.z,zone:p.zone,seated})
  p.motion=q
- return !!(q.weight||q.gain||q.tuck||q.land||abs(turn)>.004||q.fold!==+seated||q.ice!==+ice)
+ return !!(q.weight||q.gain||q.tuck||q.land||abs(turn)>.004||q.duck!==duck||q.fold!==+seated||q.ice!==+ice)
 }
 export function previewPose(action,time){
  const run=action===2,move=action===1||run
@@ -71,11 +73,12 @@ export function bodyPose(p,time){
  const glide=step*ice,walk=step*(1-ice),swing=cos(stride)*step
  const dance=gesture===2?gain:0,wave=sin(age*8.5)
  const sway=glide*.124*sin(stride)+dance*.109*sin(age*4.2)+walk*.023*sin(stride)
- const hip=.925-.248*fold-.071*land-.046*tuck+walk*((.032+.027*run)*sin(2*stride-.65)-.022)-glide*(.079+.044*cos(2*stride))+dance*(.044*wave-.032)
+ const duck=q.duck??0
+ const hip=.925-.325*duck-.248*fold-.071*land-.046*tuck+walk*((.032+.027*run)*sin(2*stride-.65)-.022)-glide*(.079+.044*cos(2*stride))+dance*(.044*wave-.032)
  const bow=gesture===5?gain*(1-cos(min(tau,age*4)))*.16:0
- const lean=.012+bow+step*(.053+run*.106)+.176*glide+.078*tuck+.17*land+.14*sin(PI*fold)+.05*fold
+ const lean=.012+.29*duck+bow+step*(.053+run*.106)+.176*glide+.078*tuck+.17*land+.14*sin(PI*fold)+.05*fold
  const twist=swing*(.116+.124*run)+dance*.283*wave+(gesture===6?.39*gain*cos(min(1,age/.27)*PI):0)
- return {...q,step,walk,glide,clock,stride,swing,dance,wave,sway,hip,lean,twist,roll:-bank*.135-glide*.084*sin(stride)+dance*.077*cos(age*4.2)}
+ return {...q,duck,step,walk,glide,clock,stride,swing,dance,wave,sway,hip,lean,twist,roll:-bank*.135-glide*.084*sin(stride)+dance*.077*cos(age*4.2)}
 }
 export function legPose(pose,side){
  const {cycle,run,fold,ice,tuck,step,hip,glide,stride,dance,age}=pose
@@ -92,8 +95,11 @@ export function legPose(pose,side){
  const x=side*(.12+.232*skate+.033*ice+.064*dance)
  z=mix(mix(z,side>0?.199:-.253,tuck),.453,fold)
  h=mix(mix(h,side>0?.356:.226,tuck),.129,fold)
+ const duck=pose.duck||0
+ z=z*(1-.23*duck)+.096*duck
+ h=.119+(h-.119)*(1-.48*duck)
  const span=max(.01,hypot(hip-h,z))
- const bend=mix(.035,Math.sqrt(max(.001,.424**2-span**2/4)),max(tuck,step,fold,pose.land,dance))
+ const bend=mix(.035,Math.sqrt(max(.001,.424**2-span**2/4)),max(tuck,step,fold,pose.land,dance,Math.sqrt(duck)))
  const kneeY=mix((hip+h)*.5+bend*z/span,.624,fold)
  const kneeZ=mix(z*.5+bend*(hip-h)/span,.424,fold)
  const angle=walk*lift*(.45+.34*run)*cos(PI*swing)+tuck*.28
@@ -109,6 +115,7 @@ export function armPose(q,s){
   elbow=elbow.map((v,i)=>mix(v,e[i],k))
   hand=hand.map((v,i)=>mix(v,h[i],k))
  }
+ pose(q.duck,[s*.266,.202,-.075-s*swing*.083],[s*.275,.093,.219-s*swing*.14])
  pose(glide,[s*.449,.329,-.045-s*swing*.14],[s*.647,.221+.085*s*swing,-.16-s*swing*.211])
  pose(fold,[s*.251,.188,.066],[s*.153,.047,.341])
  pose(tuck,[s*.435,.456+.093*rise,.072],[s*.582,.565+.23*rise,.187])
@@ -138,7 +145,7 @@ export function receivePose(old,p,now){
   g.vx=dx*speed;g.vz=dz*speed;g.arrived=now
  }
  g.target=p
- Object.assign(g,{name:p.name,outfit:p.outfit,move:p.move,seat:p.seat,emote:p.emote})
+ Object.assign(g,{name:p.name,crouch:p.crouch,outfit:p.outfit,move:p.move,seat:p.seat,emote:p.emote})
  return g
 }
 export function advancePose(g,dt,now){

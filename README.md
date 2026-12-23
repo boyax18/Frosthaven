@@ -39,3 +39,11 @@ Explore while waiting lets you move around your playground. Use Ready, Invite or
 Enter opens chat. History searches the current session. Match chat stays separate from the park. Team messages are restricted to that side. Spectators speak in a separate channel. Scores and positions belong to the room and expire after inactivity.
 
 Node applies the SQL migrations at startup. Apply drizzle/0002_matches.sql and drizzle/0003_match_chat.sql to D1 before updating an existing Worker. Match messages are retained for reports with their channel and recipient IDs. Joining the park clears messages older than 24 hours and reports older than 30 days. Keep public/bounds.js aligned with the world geometry when changing the park. Run npm run build and npm test before release.
+
+### Movement and voice
+
+Toggle crouch with Z or Duck. Move normally to sneak. Hold Shift or toggle Run for a faster crouch walk or sprint. Jumping stands you up. Ice Race keeps its racing controls.
+
+Open Chat to switch Mic and Speaker independently. Both start off. Voice goes to listeners in the indicated channel. Match voice includes both teams even if you select team text chat. Spectators and active racers have separate channels. Closing Chat keeps voice active with quick controls on screen. The wave beside a name indicates speech. In Hide and Seek, speaking names appear without spatial markers during the round.
+
+Voice requires HTTPS or localhost, microphone permission to speak, and the Node WebSocket server used on Render. HTTP fallback and the separate Worker build support text only. The server relays short voice packets without storing them, with at most four simultaneous voices per listener. Mute or block from a player's profile to silence them. Changing voice channels, losing the connection or hiding the tab switches voice off.
