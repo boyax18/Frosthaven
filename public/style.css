@@ -317,3 +317,6 @@ body.typing footer,body.typing #toolbox{display:none}
  .giftDialog #content p{max-width:35%;font-size:clamp(16px,3vw,24px)}
  .giftDialog img{width:min(50%,calc(96dvh - 86px));margin:0}
 }
+
+/* Avoid repeated full-scene blur passes when the browser has no GPU. */
+.software .playing button,.software .playing .zoom,.software .playing #notice,.software .playing #dialog{backdrop-filter:none}

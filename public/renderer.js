@@ -134,7 +134,10 @@ export async function renderer(canvas,sky,world){
   const mask=actors+Math.max(live?.byteLength||0,shadows?.byteLength||0)
   reserve(mask+(shadows?.length?4*w*h:0))
   let pixels=new Uint8ClampedArray(memory.buffer,frame,w*h*4)
-  const key=interior?'':[w,h,f,...eye,...rot,+moving].join(',')
+  // WASM mode 2 is reserved for overlays. A sprint also uses the value 2
+  // in the movement state, but it needs a fresh scene depth buffer.
+  const mode=moving?1:0
+  const key=interior?'':[w,h,f,...eye,...rot,mode].join(',')
   const data=new Uint8Array(memory.buffer,frame,w*h*8)
   if(key&&cached===key) data.set(copy)
   else{
@@ -142,7 +145,7 @@ export async function renderer(canvas,sky,world){
    else if(interior)new Uint32Array(memory.buffer,frame,w*h).fill(0xff181029)
    else{
     pixels.set(sky.getContext('2d').getImageData(0,0,w,h).data)
-    render(frame,frame+w*h*4,tex,tri,mesh.length/27,light,lights.length/7,w,h,f,...eye,...rot,groups,+moving)
+    render(frame,frame+w*h*4,tex,tri,mesh.length/27,light,lights.length/7,w,h,f,...eye,...rot,groups,mode)
     if(!copy||copy.length!==data.length)copy=new Uint8Array(data.length)
     copy.set(data);cached=key
    }

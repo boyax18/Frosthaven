@@ -82,7 +82,8 @@ function snowfall(dt,time){
  fx.clearRect(0,0,fxW,fxH)
  if(!snow||me.zone&&!showcase()||showcase()&&portraitView)return
  let f=focal(fxW,fxH)
- for(let i=0;i<profiles[quality][2];i++){
+ const count=quality==='Auto'&&(!engine.gpu||adaptive<.9)?1200:profiles[quality][2]
+ for(let i=0;i<count;i++){
   const p=particles[i]
   p[1]-=dt*p[3]*.83;p[0]+=dt*(.15+.24*sin(time*.0004+p[4]))
   let x=wrap(p[0]-cam[0],36),y=wrap(p[1]-cam[1],18),z=wrap(p[2]+cam[2],36)
@@ -710,17 +711,21 @@ function cameraPosition(t,height){
  boom=orbit(me,world,{yaw,pitch,distance:dist,side:shoulder,first:!third},reduced?1:dt,boom)
  cam=boom.eye;shownPitch=boom.angle
 }
-let lastRenderQuality=false
+let lastRenderQuality=false,lastMotion=-Infinity
 function render(moving,t){
- lastRenderQuality=moving
  const show=showcase()
+ // Keep the same resolution across brief pauses between movement updates.
+ if(!show&&moving)lastMotion=t
+ moving=!!moving||!show&&!engine.gpu&&t-lastMotion<185
+ lastRenderQuality=moving
  let portrait=show&&innerWidth<=680&&innerHeight>=innerWidth
  const dressing=panel==='dress',closeUp=show&&portraitView
  const panelBox=show?(dressing?$('dialog'):$('entry')).getBoundingClientRect():null
  let height=portrait?max(168,panelBox.top):innerHeight
  const [gpu,cpu]=profiles[quality]
  const density=engine.gpu?gpu:moving?cpu:quality==='Low'?.86:1.3
- const budget=engine.gpu?3000000:moving?355000:me.zone&&!show?775000:1650000
+ const autoCPU=!engine.gpu&&!show&&!photo&&quality==='Auto'
+ const budget=engine.gpu?3000000:autoCPU?(moving?245000:900000):moving?355000:me.zone&&!show?775000:1650000
  let scale=min(devicePixelRatio,density,Math.sqrt(budget/(innerWidth*height)))*(moving&&quality==='Auto'?adaptive:1)
  W=Math.round(innerWidth*scale);H=Math.round(height*scale)
  if(canvas.style.height!==height+'px')for(let layer of [canvas,sky])layer.style.height=height+'px'
@@ -909,9 +914,9 @@ function animate(t){
  frames++
  if(t-windowStart>=950){
   fps=Math.round(frames*1000/(t-windowStart))
-  if(!document.hidden&&t-windowStart<1500&&quality==='Auto'){
-   if(fps<23)adaptive=max(.68,adaptive-.08)
-   else if(fps>45)adaptive=min(1,adaptive+.04)
+  if(!document.hidden&&windowStart&&quality==='Auto'&&t-windowStart<3000){
+   if(fps<23)adaptive=max(.68,adaptive-(fps<12?.16:.08))
+   else if(fps>45&&(engine.gpu||lastRenderQuality))adaptive=min(1,adaptive+.04)
   }
   frames=0;windowStart=t
   if(metrics)$('meter').textContent=fps+' FPS  ·  '+(engine.gpu?'WebGL':'WASM')+'  ·  '+(net?.ping!=null?net.ping+' ms':'– ms')+(net?.active?'  ·  '+(net.live?'WebSocket':'HTTP'):'')
@@ -955,7 +960,7 @@ function animate(t){
  }
  requestAnimationFrame(animate)
 }
-function resize(){ratio=min(1.5,devicePixelRatio);fxW=flakes.width=innerWidth*ratio;fxH=flakes.height=innerHeight*ratio;dirty=true}
+function resize(){ratio=min(engine?.gpu?1.5:1,devicePixelRatio);fxW=flakes.width=innerWidth*ratio;fxH=flakes.height=innerHeight*ratio;dirty=true}
 function look(dx,dy){
  if(race.active())return
  if(showcase()){turntable-=dx*.012;dirty=true;return}
@@ -1080,7 +1085,9 @@ window.onresize=resize
 async function init(){
  $('meter').hidden=!metrics
  world=build();giftQR=await paintSign(world.atlas)
- engine=await renderer(canvas,sky,world);resize();render(false,0)
+ engine=await renderer(canvas,sky,world)
+ document.documentElement.classList.toggle('software',!engine.gpu)
+ resize();render(false,0)
  $('load').hidden=true;$('directRace').disabled=$('join').disabled=false;requestAnimationFrame(animate)
 }
 requestAnimationFrame(()=>requestAnimationFrame(()=>init().catch(e=>{$('load').textContent='Could not load the park. Please reload.';console.error(e.message,e.stack)})))
