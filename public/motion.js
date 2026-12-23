@@ -9,7 +9,7 @@ const blend=(a,b,rate,dt)=>{
  const r=mix(a,b,1-exp(-rate*dt))
  return abs(r-b)<.002?b:r
 }
-export const onRink=p=>!p.zone&&(racingIce(p.x,p.z)||(p.x/4.8)**2+((p.z+15)/3.76)**2<.99)
+export const onRink=p=>!p.zone&&!p.playground&&(racingIce(p.x,p.z)||(p.x/4.8)**2+((p.z+15)/3.76)**2<.99)
 export function updatePose(p,dt,prints=null,ms=0){
  const old=p.motion
  const dx=p.x-(old?.x??p.x),dz=p.z-(old?.z??p.z)
@@ -138,7 +138,7 @@ export function receivePose(old,p,now){
   g.vx=dx*speed;g.vz=dz*speed;g.arrived=now
  }
  g.target=p
- Object.assign(g,{outfit:p.outfit,move:p.move,seat:p.seat,emote:p.emote})
+ Object.assign(g,{name:p.name,outfit:p.outfit,move:p.move,seat:p.seat,emote:p.emote})
  return g
 }
 export function advancePose(g,dt,now){

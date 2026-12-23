@@ -1,4 +1,4 @@
-import {winterModes,fieldBounds,reachable,throwDistance,launchBall,flight,traceBall} from './winter.js'
+import {winterModes,grounds,reachable,throwDistance,launchBall,flight,traceBall} from './winter.js'
 
 const $=id=>document.getElementById(id)
 const set=(n,t)=>{if(n.textContent!==t)n.textContent=t}
@@ -12,18 +12,19 @@ export function createGames(ctx){
  const active=()=>!!match
  const watching=()=>!!(self?.found||self?.watch)
  const blind=()=>match?.phase==='hide'&&self.role==='Seeker'
- const free=()=>!active()||!watching()&&!self.down&&!self.frozen&&!blind()&&['live','hide'].includes(match.phase)
- const canThrow=()=>!active()||match.mode==='battle'&&free()
+ const free=()=>!active()||!watching()&&!self.down&&!self.frozen&&!blind()&&['lobby','live','hide'].includes(match.phase)
+ const canThrow=()=>!active()||match.mode==='battle'&&match.phase==='live'&&free()
  const send=(type,data)=>net().game(type,{round:match?.round,rev:match?.rev,...data})
  function menu(){
   if(active()){showMatch();return}
   const p=dialog('games','Winter games')
-  el(p,'p','Join a match in this room. Friends can use your park invite link.')
+  el(p,'p','Choose a playground. Friends can join with your room link.')
   const grid=el(p,'div','','winterGrid')
   for(const g of [...winterModes,{id:'race',name:'Ice Race',min:2,minutes:2,info:'Skate three laps, race friends or run a solo time trial.'}]){
    const b=btn(grid,'',()=>g.id==='race'?race.open():details(g),'gameCard '+g.id)
    el(b,'div','','gameArt').append(ctx.preview(g.id))
    el(b,'strong',g.name)
+   el(b,'small',g.place||'Winter Circuit','placeName')
    el(b,'span',g.min+'–'+(g.id==='race'?10:20)+' players · '+g.minutes+' min')
    el(b,'small','','gameCount').dataset.mode=g.id
   }
@@ -37,6 +38,7 @@ export function createGames(ctx){
  }
  function details(g){
   const p=dialog('gameInfo',g.name)
+  el(p,'div',g.place,'placeName')
   el(p,'small','','gameCount').dataset.mode=g.id
   el(p,'p',g.info)
   el(p,'p',g.min+'–20 players · '+g.minutes+' minutes · Starts when everyone is ready.')
@@ -62,10 +64,13 @@ export function createGames(ctx){
   const p=dialog('match',result?match.winner:g.name)
   const players=match.members.filter(q=>!q.watch)
   if(waiting){
+   el(p,'small',g.place,'placeName')
    el(p,'p',g.info)
    el(p,'div',players.filter(q=>q.ready).length+' ready · '+players.length+'/20 players · Minimum '+g.min,'label')
-   for(const q of players)el(p,'div',q.name+(q.id===me.id?' (you)':'')+(q.ready?'  ✓ Ready':'  · Waiting'),'item')
+   const list=el(p,'div','','lobbyList')
+   for(const q of players)el(list,'div',q.name+(q.id===me.id?' (you)':'')+(q.ready?'  ✓ Ready':'  · Waiting'),'item')
    if(!self.watch)btn(p,self.ready?'Not ready':'Ready up',()=>send('ready',{value:!self.ready}),'primary')
+   btn(p,'Explore while waiting',close,'row')
    btn(p,'Copy room invite',ctx.invite,'row')
   }else{
    if(result){
@@ -81,11 +86,19 @@ export function createGames(ctx){
       q.role==='Tagger'?q.tags+' freezes':q.saves+' rescues'+(q.frozen?' · Frozen':'')
     el(row,'span',stat)
    }
-   if(result)btn(p,'Play again',()=>send('again'),'primary')
-   else btn(p,'Resume',close,'primary')
+   if(result){
+    if(!self.watch){
+     const voted=players.filter(q=>q.again).length
+     el(p,'p',voted+' / '+players.length+' want a rematch. Results stay for up to a minute.')
+     btn(p,self.again?'Waiting for players':'Play again',()=>send('again'),'primary').disabled=!!self.again
+    }else el(p,'p','Return to the park to join the next lobby as a player.')
+   }else btn(p,'Resume',close,'primary')
   }
   btn(p,'Return to park',()=>send('leave'),'row')
  }
+ $('lobbyReady').onclick=()=>{if(self)send('ready',{value:!self.ready})}
+ $('lobbyInvite').onclick=ctx.invite
+ $('lobbyLeave').onclick=()=>send('leave')
  function follow(){
   const options=match.members.filter(q=>q.visible&&others().has(q.id)&&(!self.found||q.role==='Seeker'))
   if(!options.some(q=>q.id===watched))watched=options[0]?.id
@@ -102,6 +115,7 @@ export function createGames(ctx){
   if(['games','gameInfo'].includes(ctx.panel()))updateJoin()
   const old=match,prior=self
   match=d.match
+  if(match)ctx.mask(match)
   self=match?.members.find(p=>p.id===me.id)
   if(!match&&!old)return
   if(!match){
@@ -110,19 +124,21 @@ export function createGames(ctx){
    ctx.restore(saved);saved=null;seenSeq=0;screenKey='';rescuing=''
    return
   }
-  if(!old)saved=ctx.prepare()
+  if(!old)saved=ctx.prepare(match.mode)
   const changed=old?.phase!==match.phase||old?.round!==match.round
   if(changed){
    ctx.stop();rescuing='';watched=null
    if(match.phase==='results')ctx.win()
+   ctx.transition()
    if(match.phase==='lobby'&&old){seenSeq=0;ctx.resetChat()}
    if(match.phase!=='lobby')close()
   }
   const pos=guests.find(g=>g.id===me.id)
-  if(pos&&match.round&&!self.watch&&(old?.round!==match.round||old.rev!==match.rev||self.down||self.frozen)){
+  if(pos&&!self.watch&&(old?.round!==match.round||old.rev!==match.rev||self.down||self.frozen)){
    ctx.place(pos,old?.round!==match.round||!!prior?.down&&!self.down)
   }
   if(!free())ctx.cancel()
+  if(!changed&&self.found&&!prior?.found)close()
   document.body.classList.add('inMatch')
   document.body.classList.toggle('blind',blind())
   document.body.classList.toggle('observer',!free())
@@ -136,7 +152,7 @@ export function createGames(ctx){
    ctx.message(e)
   }
   seenSeq=match.seq
-  const key=match.phase==='lobby'?JSON.stringify(match.members):match.phase
+  const key=['lobby','results'].includes(match.phase)?JSON.stringify(match.members):match.phase
   if((changed||ctx.panel()==='match'&&screenKey!==key)&&['lobby','results'].includes(match.phase))showMatch()
   screenKey=key
   if(changed||prior?.frozen!==self.frozen||prior?.found!==self.found)ctx.refresh()
@@ -160,8 +176,16 @@ export function createGames(ctx){
   if(phase==='hide'&&!watching())status=blind()?'Eyes closed · '+count:'Hide now · '+count
   if(phase==='count')status=(self.role||'Spectator')+' · Starts in '+count
   const pause=['lobby','results'].includes(phase)
-  set($('matchScore'),pause?modes[mode].name:score+'   '+fmt(left))
-  set($('matchRole'),pause?phaseNames[phase]:status)
+  if(phase!=='lobby')set($('matchScore'),pause?modes[mode].name:score+'   '+fmt(left))
+  const lobby=phase==='lobby'
+  $('lobbyTools').hidden=!lobby
+  if(lobby){
+   const g=modes[mode],n=players.length,missing=g.min-n,ready=players.filter(p=>p.ready).length
+   set($('matchScore'),g.place+'  ·  '+n+'/20')
+   set($('matchRole'),missing>0?'Need '+missing+' more · '+ready+' ready':ready+' of '+n+' ready')
+   set($('lobbyReady'),self.ready?'Not ready':'Ready')
+   if($('lobbyReady').getAttribute('aria-pressed')!==String(!!self.ready))$('lobbyReady').setAttribute('aria-pressed',String(!!self.ready))
+  }else set($('matchRole'),pause?'View results · Leave':status)
   $('watchNext').hidden=!watching()||pause||!!self.found
   if(!free()||ctx.panel())rescuing=''
  }
@@ -171,7 +195,7 @@ export function createGames(ctx){
   if(!rescue&&self.role!=='Seeker')return
   const ps=[...others().values()].filter(q=>{
    const p=member(q.id)
-   return p?.visible&&(rescue?p.frozen:p.role==='Hider')&&Math.hypot(q.x-me.x,q.z-me.z,q.y-me.y)<=1.72&&reachable(me,q,.055)
+   return p?.visible&&(rescue?p.frozen:p.role==='Hider')&&Math.hypot(q.x-me.x,q.z-me.z,q.y-me.y)<=1.72&&reachable(me,q,.055,match.mode)
   })
   return ps.sort((a,b)=>Math.hypot(a.x-me.x,a.z-me.z)-Math.hypot(b.x-me.x,b.z-me.z))[0]
  }
@@ -274,7 +298,7 @@ export function createThrow(ctx){
   if(particles.length>144)particles.splice(0,particles.length-144)
  }
  function frame(t){
-  const blocks=games.active()?fieldBounds:ctx.blocks()
+  const blocks=games.active()?grounds[games.game().mode].obstacles:ctx.blocks()
   const active=[],arc=[],flakes=[]
   const now=net()?.now()||Date.now()
   for(const [key,at] of known)if(now-at>5000)known.delete(key)

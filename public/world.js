@@ -1,4 +1,4 @@
-import {barricades} from './winter.js'
+import {barricades,grounds} from './winter.js'
 import {eyeColors,faceNames,builds,stature} from './identity.js'
 import {giftStand} from './gifts.js'
 import {arena} from './arena.js'
@@ -558,10 +558,119 @@ function drawPlayer(p,t,scene,light,count){
  data.set(buf.subarray(start,len))
  poseCache.set(m,{key,t,idle,a:m.angle,x:p.x,y:p.y,z:p.z,data})
 }
+// Build each playground once. Park props, collision, lighting and terrain stay separate.
+const stages=new Map()
+let activeStage=null
+function playground(mode){
+ if(mode!=='battle'&&mode!=='freeze')return null
+ if(stages.has(mode))return stages.get(mode)
+ const prior={buf,len,bulbs,obstacles,pools,shadow,seed,casters:casters.length}
+ buf=new Float32Array(27*28000);len=0;bulbs=[];obstacles=[];pools=[];shadow=[]
+ seed=mode==='battle'?27:73
+ try{
+  const battle=mode==='battle',rim=grounds[mode].radius
+  const team=x=>x<0?[223,47,59]:[55,134,252]
+  const mint=[84,251,226],violet=[161,121,255]
+  const accent=i=>battle?team(sin(i)):(cos(i*3)>0?mint:violet)
+  mountains()
+  for(let i=0;i<42;i++){
+   const a=i*T/42,r=R(26,31)
+   spruce(r*sin(a),r*cos(a),R(6,13))
+  }
+  // Low fence, lanterns and strings of pennants around the play boundary.
+  for(let i=0;i<48;i++){
+   const a=i*T/48,r=rim+.42,c=accent(a)
+   const f=local(sin(a)*r,0,cos(a)*r,a)
+   const span=2*r*Math.tan(PI/48)
+   box(f(0,.34,0),span,.74,.22,[48,62,96],a,2)
+   box(f(0,.652,-.118),span,.10,.06,c,a)
+   box(f(0,.74,0),span,.085,.3,snow,a,1)
+   box(f(span/2,.48,0),.15,1.08,.19,iron,a)
+   if(i%4===0){
+    const h=battle?4.4:5.3
+    beam(f(0,0,0),f(0,h,0),.066,iron)
+    sphere(f(0,h,0),.12,gold,6);glow(f(0,h,0),warm,1.5)
+    const pt=t=>[(r*sin(a+t*PI/6)),h-.05-.84*sin(t*PI),r*cos(a+t*PI/6)]
+    for(let j=0;j<12;j++){
+     const v=pt(j/12),w=pt((j+1)/12)
+     beam(v,w,.016,iron,3)
+     if(j%2===0)tri(v,w,add(pt((j+.5)/12),[0,-.44,0]),j%4?c:snow)
+     else glow(v,j%3?warm:c,.58)
+    }
+    pool(r*sin(a),r*cos(a),6,1)
+   }
+  }
+  // Snow texture and inlaid court markings. Ice-coloured lanes retain normal traction.
+  const tile=(x,z)=>{
+   const r=hypot(x,z),a=Math.atan2(x,z)
+   const edge=Math.exp(-((r-rim)**2)/10)
+   const base=battle?[160,187,224]:[104,155,204]
+   const c=add(base,mul(accent(a),edge*.27))
+   return mul(c,.86+.09*cos(2*a+r)+.025*sin(x*3-z))
+  }
+  for(let z=-36;z<36;z+=2)for(let x=-36;x<36;x+=2){
+   quad([x,0,z],[x+2,0,z],[x+2,0,z+2],[x,0,z+2],tile(x,z),1,.64,.64,tile(x+2,z),tile(x+2,z+2),tile(x,z+2))
+  }
+  const ring=(x,z,r,width,c)=>{
+   const pt=(i,d)=>[x+d*sin(i*T/72),.012,z+d*cos(i*T/72)]
+   for(let i=0;i<72;i++)quad(pt(i,r),pt(i+1,r),pt(i+1,r+width),pt(i,r+width),c)
+  }
+  ring(0,0,rim-.26,.12,snow)
+  if(battle){
+   ring(0,0,2.1,.085,snow)
+   for(let z=-14;z<=14;z+=1)box([0,.013,z],.075,.012,.56,snow)
+   for(const side of [-1,1])ring(side*6.4,0,2.48,.14,team(side))
+  }else{
+   for(const r of [3.4,8,12.8])ring(0,0,r,.15,r===8?violet:mint)
+   for(let i=0;i<8;i++){
+    const a=i*T/8,f=local(sin(a)*12.85,.035,cos(a)*12.85,a)
+    for(const x of [-.7,0,.7])for(const s of [-1,1])beam(f(x,0,s*.54),f(x+.33,0,0),.062,snow)
+   }
+  }
+  for(const [x,z,w,d,a,h,kind] of grounds[mode].obstacles){
+   const f=local(x,0,z,a),c=team(x)
+   if(kind==='crystal'){
+    const along=w>d
+    box(f(0,h*.38,0),w*2,h*.76,d*2,[63,103,172],a,1)
+    for(let j=-2;j<=2;j++){
+     const k=j===0?1:.88-.1*abs(j)
+     const p=f(along?j*w*.37:0,0,along?0:j*d*.37)
+     const r=min(w,d)*.88
+     taper(p,h*k*.76,r,r*.93,[89,177,219],6)
+     taper(add(p,[0,h*k*.76,0]),h*k*.24,r*.93,.01,j%2?mint:[195,214,255],6)
+    }
+    for(const s of [-1,1])box(f(0,.26,s*d),w*2,.085,.06,mint,a)
+    glow(f(0,h+.04,0),mint,1.3)
+    continue
+   }
+   const wood=kind==='wood'
+   box(f(0,h/2,0),w*2,h,d*2,wood?[145,83,42]:[146,180,218],a,wood?2:1)
+   for(const v of [.15,h-.19])box(f(0,v,0),w*2+.04,.102,d*2+.04,wood?iron:c,a)
+   box(f(0,h,0),2*w+.09,.102,2*d+.09,snow,a,1)
+   if(kind==='fort'){
+    for(let j=-2;j<=2;j++)box(f(0,h+.2,j*1.08),2*w,.4,.56,snow,a,1)
+    for(const s of [-1,1]){
+     const pole=f(0,0,s*2.12)
+     taper(pole,4,.074,.037,iron,7)
+     sphere(add(pole,[0,4,0]),.11,gold,6)
+     box(f(0,3.34,s*1.46),.06,.81,1.32,c)
+     box(f(0,3.34,s*1.07),.07,.81,.12,snow)
+    }
+   }
+  }
+  const stage={mesh:buf.slice(0,len),lights:new Float32Array(bulbs),pools}
+  stages.set(mode,stage)
+  return stage
+ }finally{
+  ;({buf,len,bulbs,obstacles,pools,shadow,seed}=prior)
+  casters.length=prior.casters
+ }
+}
 export function liveMesh(players,scene,t){
+ activeStage=playground(scene.match)
  frame++;len=0;beginShadows()
  if(scene.zone)inside(scene.style,scene.on,t)
- else if(!scene.portrait){
+ else if(!scene.portrait&&!activeStage){
   for(let p of hidden)if(!scene.found.has(p.id)){
    let y=.38+.035*sin(t*2+p.x)
    box([p.x,y,p.z],.452,.46,.452,[88,54,166]);box([p.x,y,p.z],.08,.493,.476,gold)
@@ -605,7 +714,7 @@ export function liveMesh(players,scene,t){
   box([-1.727,1.42,3.428],.189,.29,.095,snow)
   box([-1.727,1.42,3.371],.104,.149,.047,scene.on?gold:iron)
  }
- if(scene.match){
+ if(scene.match==='hide'){
   for(const [x,z,w,d,a,h,material] of barricades){
    const wood=material==='wood'
    box([x,h/2,z],w*2,h,d*2,wood?[146,88,48]:[174,209,241],a,wood?2:1)
@@ -616,11 +725,8 @@ export function liveMesh(players,scene,t){
    const a=i*T/72
    box([21.5*sin(a),.1,21.5*cos(a)],1.55,.1,.11,i%2?gold:ice,a)
   }
-  if(scene.match==='battle')for(const side of [-1,1]){
-   const x=side*8.6
-   taper([x,0,12.25],3,.045,.04,iron,6)
-   box([x,2.6,12.25+side*.58],.055,.72,1.18,side<0?[249,50,65]:[35,145,255])
-  }
+ }
+ if(scene.match==='freeze'){
   for(const p of players)if(p.frozen){
    for(let i=0;i<9;i++)taper([p.x+.38*sin(i*T/9),.02,p.z+.38*cos(i*T/9)],.74+.45*(i%3),.18,.01,[114,219,255],5)
   }
@@ -629,13 +735,15 @@ export function liveMesh(players,scene,t){
  for(const p of scene.arc||[])sphere(p,.045,[367,265,91],5)
  for(const [x,y,z,blue] of scene.flakes||[])sphere([x,y,z],.036,blue?[95,233,255]:snow,4)
  const mesh=buf.subarray(0,len)
+ if(activeStage)Object.defineProperty(mesh,'stage',{value:activeStage})
  Object.defineProperty(mesh,'shadows',{value:shadowMesh()})
  return mesh
 }
 
 // Sample the same snow mesh used by the path so boot marks follow snowbanks.
-function isIce(x,z){return racingIce(x,z)||(x/4.8)**2+((z+15)/3.76)**2<.99}
+function isIce(x,z){if(activeStage)return false;return racingIce(x,z)||(x/4.8)**2+((z+15)/3.76)**2<.99}
 function ground(x,z){
+ if(activeStage)return 0
  const podium=podiumFloor(x,z)
  if(podium!=null)return podium
  if(isIce(x,z))return .077
@@ -648,7 +756,7 @@ function ground(x,z){
 }
 function lamplight(x,z,zone){
  let best=0,sx=-.095,sz=.052
- const sources=zone?[[0,-2.71,4,1.56]]:pools
+ const sources=zone?[[0,-2.71,4,1.56]]:activeStage?.pools||pools
  for(const [u,v,r,p] of sources){
   const dx=x-u,dz=z-v,dist2=dx*dx+dz*dz
   if(dist2>r*r*2.69||dist2<.0001)continue
@@ -663,6 +771,7 @@ function lamplight(x,z,zone){
  return [sx/l,sz/l,min(1,best)]
 }
 function receiverColor(x,z,zone,on,style=0){
+ if(activeStage)return [127,164,206]
  if(zone)return mul(abs(x)<2.05&&abs(z)<2.05?[[189,18,29],[27,133,116],[96,86,175],[211,127,43]][style]:[157,85,47],on?.92:.44)
  if(isIce(x,z))return [120,166,205]
  let lit=0

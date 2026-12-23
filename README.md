@@ -28,12 +28,14 @@ By default, SQLite runs in memory. A restart clears sessions, messages, reports 
 
 ## Winter games
 
-Choose Games or press R. Use a private room at entry for an invite-only match. Copy the room invite in the lobby and choose the same game. Each room has one concurrent lobby per mode. Select Ready up to start a five-second countdown once everyone is ready. Click the timer to check scores or leave. Results last up to a minute. Play again reopens the lobby.
+Choose Games or press R. Use a private room at entry for an invite-only match. Copy the room invite in the lobby and choose the same game. Each room has one concurrent lobby per mode. Select Ready up to start a five-second countdown once everyone is ready. Click the timer to check scores or leave. Results last up to a minute. Play again requests a rematch. Remaining players must agree before the next lobby opens. After one minute only players who opted in stay. Spectators can leave without affecting results.
 
-- In Snowball Battle, hold Q and move the mouse, or hold and drag the snowball button. The dotted arc shows the path. Charge for 1.25 seconds for maximum range. Release to throw. Esc, right-click or dragging onto Cancel aborts the shot. Three hits cause a three-second respawn.
-- In Hide and Seek, the seeker waits 30 seconds. Use E or tap Tag near a visible hider. Found hiders watch the seeker.
-- In Freeze Tag, taggers freeze runners on contact. Hold E or the rescue prompt near a frozen runner for two seconds to free them.
+- In Snowball Battle at Twin Forts, hold Q and move the mouse, or hold and drag the snowball button. The dotted arc shows the path. Charge for 1.25 seconds for maximum range. Release to throw. Esc, right-click or dragging onto Cancel aborts the shot. Three hits cause a three-second respawn.
+- In Hide and Seek in Christmas Park, the seeker waits 30 seconds. Use E or tap Tag near a visible hider. Found hiders watch the seeker.
+- In Freeze Tag at Aurora Run, taggers freeze runners on contact. Hold E or the rescue prompt near a frozen runner for two seconds to free them.
+
+Explore while waiting lets you move around your playground. Use Ready, Invite or Leave at the top. If the lineup changes during countdown, confirm readiness again. Blocked players appear as anonymous participants for game actions and their chat stays hidden.
 
 Enter opens chat. History searches the current session. Match chat stays separate from the park. Team messages are restricted to that side. Spectators speak in a separate channel. Scores and positions belong to the room and expire after inactivity.
 
-Node applies drizzle/0002_matches.sql at startup. Apply that migration to D1 before updating an existing Worker. Keep public/bounds.js aligned with the world geometry when changing the park. Run npm run build and npm test before release.
+Node applies the SQL migrations at startup. Apply drizzle/0002_matches.sql and drizzle/0003_match_chat.sql to D1 before updating an existing Worker. Match messages are retained for reports with their channel and recipient IDs. Joining the park clears messages older than 24 hours and reports older than 30 days. Keep public/bounds.js aligned with the world geometry when changing the park. Run npm run build and npm test before release.

@@ -2,8 +2,8 @@ function guest([id,name,zone,x,y,z,a,move,emote,seat,code,seen]){
  return {id,name,zone,x,y,z,a,move,emote,seat,outfit:Array.from(code,Number),seen}
 }
 export class ParkSession {
- constructor({room,state,onEvent,onStatus,onPlayers,onPose,onBusy,onError,onRenew,raceInput,onRace,gameInput,onGame}){
-  Object.assign(this,{room,state,onEvent,onStatus,onPlayers,onPose,onBusy,onError,onRenew,raceInput,onRace,gameInput,onGame})
+ constructor({room,state,onEvent,onStatus,onPlayers,onPose,onBusy,onError,onRenew,raceInput,onRace,gameInput,onGame,onSent}){
+  Object.assign(this,{room,state,onEvent,onStatus,onPlayers,onPose,onBusy,onError,onRenew,raceInput,onRace,gameInput,onGame,onSent})
   this.commandSeq=0;this.out=[];this.last=0;this.clock=0;this.first=true;this.active=false;this.ids=new Set()
  }
  connect(){
@@ -18,6 +18,7 @@ export class ParkSession {
    this.socket=ws
    const stop=()=>{
     if(ws!==this.socket)return
+    if(this.live&&this.active)this.onStatus?.('Reconnecting…')
     this.socket=null;this.live=false;this.retryAt=Date.now()+5000
     this.pending?.reject(new Error('Disconnected'))
     this.pending=null
@@ -65,7 +66,7 @@ export class ParkSession {
     this.socket=null;this.pending=null;this.live=false;this.retryAt=Date.now()+5000
     ws.close()
     // Reconnect through HTTP. Do not submit an unacknowledged chat twice.
-    if(extra.msg){this.out.shift();this.onError('Connection lost. Check chat history before resending.');throw e}
+    if(extra.msg){this.out.shift();this.onSent?.(extra.msg,false);this.onError('Connection lost. Check chat history before resending.');throw e}
    }finally{clearTimeout(timer)}
   }
   const response=await fetch('/api/park',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:AbortSignal.timeout(9000)})
@@ -88,7 +89,7 @@ export class ParkSession {
   return true
  }
  race(action){if(this.active&&!this.command){this.command=action;this.poke()}}
- send(msg){if(!this.active)return;if(this.out.length<3)this.out.push(msg);this.poke()}
+ send(msg){if(!this.active||this.out.length>=3)return false;this.out.push(msg);this.poke();return true}
  poke(){
   if(!this.active)return
   if(this.busy){this.urgent=true;return}
@@ -112,6 +113,8 @@ export class ParkSession {
    if(cmd)this.commands.shift()
    if(msg)this.out.shift()
    if(race)this.command=null
+   if(cmd?.type==='chat')this.onSent?.(cmd,!!d.match&&!d.error)
+   if(msg?.kind==='chat')this.onSent?.(msg,!d.error)
    if(d.error)this.onError(d.error)
    if(d.occupied)this.onBusy()
    this.first=false;this.onStatus('')
@@ -128,14 +131,16 @@ export class ParkSession {
    const active=guests.some(g=>g.move||g.emote||g.y)
    const crowded=guests.length>24
    const cadence=this.live?(crowded?165:125):(crowded?270:185)
-   const interval=d.match?(d.match.phase==='lobby'||d.match.phase==='results'?400:cadence):skate||d.heat?.start&&!d.heat.until?cadence:d.heat?.lock?320:guests.length===1?900:active?cadence:450
+   const interval=d.match?(d.match.phase==='lobby'&&!active||d.match.phase==='results'?400:cadence):skate||d.heat?.start&&!d.heat.until?cadence:d.heat?.lock?320:guests.length===1?900:active?cadence:450
    // Count the round trip toward the interval. Send changes queued in flight promptly.
    delay=Math.max(12,(this.urgent?115:interval)-(Date.now()-start))
    if(msg?.kind==='report'&&!d.error)this.onError('Report saved for review.')
   }catch(e){
    if(!this.active)return
    if(e.code===401){
-    try{this.commands=[];await this.join(this.name);this.onRenew(this.id);this.onStatus('Rejoined the park');delay=220}
+    for(const item of [...this.commands||[],...this.out])this.onSent?.(item,false)
+    this.commands=[];this.out=[];this.command=null
+    try{await this.join(this.name);this.onRenew(this.id);this.onStatus('Rejoined the park');delay=220}
     catch{this.onStatus('Trying to rejoin…');delay=2400}
    }else if(e.code===429)delay=115
    else{this.onStatus('Reconnecting…');delay=2100}

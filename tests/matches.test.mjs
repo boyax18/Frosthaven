@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {localDB} from '../server/local.mjs'
 import {api} from '../server/api.mjs'
-import {fieldClear,fieldBounds,launchBall,flight,throwDistance,traceBall} from '../public/winter.js'
+import {grounds,fieldClear,fieldBounds,launchBall,flight,throwDistance,traceBall} from '../public/winter.js'
 import {parkBounds} from '../public/bounds.js'
-import {build} from '../public/world.js'
+import {build,liveMesh} from '../public/world.js'
 import worker from '../dist/server/index.js'
 
 test('the authoritative collision footprint matches the rendered park',()=>{
@@ -21,7 +21,7 @@ test('charged path and swept collisions agree through long and short frames',()=
  assert.equal(traceBall(b,0,1,fieldBounds,[person]).hit,undefined)
  assert.equal(traceBall(b,0,1,[],[person]).hit,person)
 })
-async function fixture(t,mode,n,hosted=false){
+async function fixture(t,mode,n,hosted=false,ready=true){
  let time=1700000000000,key=0
  t.mock.method(Date,'now',()=>time)
  const db=localDB(),sql=(s,...args)=>db.prepare(s).bind(...args)
@@ -45,9 +45,11 @@ async function fixture(t,mode,n,hosted=false){
   return call({...u,op:'sync',state:{x:0,z:12},game:{cmd:type?{type,mode,key:String(++key),...extras}:null,pose}})
  }
  for(const u of users.slice(0,n))await sync(u.id,'join')
- for(const u of users.slice(0,n))await sync(u.id,'ready',{value:true})
- assert.equal(load().phase,'count')
- return {load,modify,pass,sync,users,call}
+ if(ready){
+  for(const u of users.slice(0,n))await sync(u.id,'ready',{value:true})
+  assert.equal(load().phase,'count')
+ }
+ return {load,modify,pass,sync,users,call,sql}
 }
 test('battle server scores, deduplicates, respawns and isolates team messages on the built worker',async t=>{
  const {load,sync,users,pass}=await fixture(t,'battle',2,true)
@@ -71,7 +73,8 @@ test('battle server scores, deduplicates, respawns and isolates team messages on
  assert.ok(load().members.find(p=>p.id===blue.id).safe)
  pass(180000)
  assert.equal((await sync(red.id)).match.winner,'Red wins')
- assert.equal((await sync(red.id,'again')).match.phase,'lobby')
+ assert.equal((await sync(red.id,'again')).match.phase,'results')
+ assert.equal((await sync(blue.id,'again')).match.phase,'lobby')
  assert.equal((await sync(red.id,'leave')).match,undefined)
 })
 test('seekers cannot see the hiding roster positions or tag through cover',async t=>{
@@ -115,10 +118,99 @@ for(const mode of ['battle','freeze','hide'])test(mode+' has 20 distinct walkabl
  const m=load()
  const seen=new Set()
  for(const p of m.members){
-  assert.ok(fieldClear(p.x,p.z),JSON.stringify([p.x,p.z]))
+  assert.ok(fieldClear(p.x,p.z,mode),JSON.stringify([p.x,p.z]))
   seen.add([p.x,p.z].join('/'))
  }
  assert.equal(seen.size,20)
  const viewer=await sync(users.at(-1).id,'watch')
  assert.equal(viewer.match.members.filter(p=>p.watch).length,1)
+})
+
+import {orbit} from '../public/camera.js'
+
+for(const mode of ['battle','freeze','hide']){
+ test(mode+' stages 20 visible players safely and accepts movement before ready',async t=>{
+  const {load,sync,users}=await fixture(t,mode,20,false,false)
+  const m=load()
+  const view=await sync(users[0].id)
+  assert.equal(view.guests.length,20)
+  assert.equal(m.phase,'lobby')
+  assert.ok(view.match.members.every(p=>p.visible))
+  for(const p of m.members){
+   assert.ok(fieldClear(p.x,p.z,mode))
+   const camera=orbit(p,grounds[mode],{yaw:Math.PI-p.a,pitch:-.08,distance:5.5,side:0},.1)
+   assert.ok(camera.arm>.3,JSON.stringify([mode,p.x,p.z,camera.arm]))
+   assert.ok(m.members.every(q=>q===p||Math.hypot(p.x-q.x,p.z-q.z)>.9))
+  }
+  const p=m.members[0],pose={x:p.x+.1,z:p.z,y:0,a:p.a,move:1,rev:p.rev,round:0}
+  await sync(p.id,null,{},pose)
+  assert.equal(load().members[0].x,pose.x)
+ })
+ test(mode+' cancels countdown on lineup change and reassigns roles',async t=>{
+  const {load,sync,pass}=await fixture(t,mode,4)
+  const id=load().members.find(p=>p.slot===0).id
+  await sync(id,'leave');pass(5500)
+  const players=load().members
+  const {match}=await sync(players[0].id)
+  assert.equal(match.phase,'lobby')
+  assert.ok(match.members.every(p=>!p.ready&&!p.role))
+  for(const p of players)await sync(p.id,'ready',{value:true})
+  assert.equal(load().phase,'count')
+  assert.equal(new Set(load().members.map(p=>p.role)).size,2)
+ })
+}
+test('lost seeker before countdown expires never awards hiders a win',async t=>{
+ const {load,users,sync,call,pass}=await fixture(t,'hide',4)
+ const id=load().members.find(p=>p.role==='Seeker').id
+ await call({...users.find(u=>u.id===id),op:'leave'})
+ pass(5200)
+ assert.equal((await sync(users.find(u=>u.id!==id).id)).match.phase,'lobby')
+})
+test('spectators cannot reset results and rematch consent expires individually',async t=>{
+ const {sync,users,pass}=await fixture(t,'battle',2)
+ const [a,b,s]=users
+ await sync(s.id,'watch');pass(186000)
+ const r=await sync(s.id,'again')
+ assert.equal(r.match.phase,'results');assert.ok(r.error)
+ assert.equal((await sync(a.id,'again')).match.phase,'results')
+ assert.equal((await sync(b.id)).match.phase,'results')
+ pass(61000)
+ const next=await sync(a.id)
+ assert.equal(next.match.phase,'lobby')
+ assert.deepEqual(next.match.members.map(q=>q.id),[a.id])
+ assert.equal((await sync(s.id)).match,undefined)
+})
+test('match reports prioritize the selected message and exclude opposing team chat',async t=>{
+ const {load,users,pass,sync,sql,call}=await fixture(t,'battle',4,true)
+ const [sender,...rest]=load().members
+ const opponent=users.find(u=>rest.some(p=>p.id===u.id&&p.role!==sender.role))
+ pass(5100)
+ await sync(sender.id,'chat',{team:true,text:'private'})
+ assert.ok((await sync(sender.id,'chat',{text:'too fast'})).error)
+ pass(1150)
+ const d=await sync(sender.id,'chat',{text:'selected'})
+ const messageId=d.match.feed.at(-1).messageId
+ for(let i=0;i<6;i++){pass(1200);await sync(sender.id,'chat',{text:'later '+i})}
+ pass(185000);await sync(sender.id)
+ const res=await call({...opponent,op:'sync',msg:{kind:'report',to:sender.id,text:'Spam',messageId}})
+ assert.ok(!res.error)
+ const rows=JSON.parse(sql('SELECT recent FROM feedback').first().recent)
+ assert.equal(rows.length,5)
+ assert.equal(rows[0].content,'selected')
+ assert.ok(rows.every(e=>e.channel==='Match'))
+})
+test('each stadium is cached separately and the normal park has no stadium overlay',()=>{
+ const scene={quality:'Auto',eye:[0,1,1],balls:[],found:new Set(),steps:[],build:0}
+ const frame=mode=>liveMesh([],{...scene,match:mode},.1).stage
+ const a=frame('battle'),b=frame('freeze')
+ assert.notEqual(a,b)
+ for(const field of [a,b]){
+  assert.ok(field.mesh.length>0&&field.mesh.length%27===0&&field.mesh.every(Number.isFinite))
+  assert.ok(field.lights.length>0&&field.lights.every(Number.isFinite))
+ }
+ assert.equal(frame('battle'),a)
+ assert.equal(frame('hide'),undefined)
+ assert.equal(frame(null),undefined)
+ assert.ok(!fieldClear(0,0,'hide')&&fieldClear(0,0,'battle'))
+ assert.ok(fieldClear(2.25,0,'battle')&&!fieldClear(2.25,0,'freeze'))
 })

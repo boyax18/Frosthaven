@@ -1,4 +1,4 @@
-import {winterModes,fieldBounds,fieldClear,reachable,launchBall,traceBall} from '../public/winter.js'
+import {winterModes,grounds,fieldClear,reachable,launchBall,traceBall} from '../public/winter.js'
 
 // One independent lobby per game in each public or invite-only park.
 function lobby(mode){
@@ -13,15 +13,15 @@ function assignSides(m,now){
  const players=contestants(m)
  const draw=crypto.getRandomValues(new Uint32Array(players.length))
  const order=players.map((p,i)=>[draw[i],p]).sort((a,b)=>a[0]-b[0]).map(r=>r[1])
- m.round=now;m.start=now+5000;m.phase='count'
+ m.startCount=players.length;m.round=now;m.start=now+5000;m.phase='count'
  m.end=m.start+winterModes.find(k=>k.id===m.mode).minutes*60000
  for(const [i,p] of order.entries()){
   p.role=m.mode==='battle'?(i%2?'Blue':'Red'):m.mode==='hide'?(i?'Hider':'Seeker'):i<Math.ceil(order.length/5)?'Tagger':'Runner'
   p.slot=i;p.hits=p.kills=p.shots=p.saves=p.tags=0
-  spawnWinter(p,now)
+  spawnWinter(p,now,m.mode)
  }
 }
-function spawnWinter(p,now){
+function spawnWinter(p,now,mode){
  const side=p.slot%2?1:-1,row=Math.floor(p.slot/2)
  let x=side*[6.4,5.3,7.5,6.4,5.3,7.5,6.4,5.3,7.5,4.2][row]
  let z=[12.25,12.25,12.25,13.48,13.48,13.48,11,11,11,12.25][row]
@@ -31,7 +31,33 @@ function spawnWinter(p,now){
   x=4.7+(p.slot-1)%3*1.25;z=11+Math.floor((p.slot-1)/3)*1.18
   if(p.slot>9){x=-4.5+(p.slot-10)%5*1.9;z=p.slot<15?16.55:18.4}
  }
+ if(mode==='battle')z-=12.25
+ if(mode==='freeze'){
+  if(p.role==='Tagger'){x=-7;z=(p.slot-1.5)*1.9}
+  else{x=5+(p.slot%4)*1.14;z=(Math.floor(p.slot/4)-2)*1.43}
+ }
  Object.assign(p,{x,z,y:0,a:-Math.sign(x||1)*Math.PI/2,move:0,emote:0,hp:3,down:0,safe:0,at:now,rev:(p.rev||0)+1})
+}
+function stagePlayer(m,p,now){
+ const used=new Set(m.members.filter(q=>q!==p&&!q.watch).map(q=>q.slot))
+ let slot=0
+ while(used.has(slot))slot++
+ p.slot=slot
+ spawnWinter(p,now,m.mode)
+ // Stagger the waiting positions so late arrivals don't land on a moving guest.
+ const clear=(x,z)=>fieldClear(x,z,m.mode)&&!m.members.some(q=>q!==p&&!q.watch&&Math.hypot(q.x-x,q.z-z)<.94)
+ if(!clear(p.x,p.z)){
+  for(let i=0;i<48;i++){
+   const a=i*Math.PI/12,r=7+Math.floor(i/24)*2
+   if(clear(r*Math.sin(a),r*Math.cos(a))){p.x=r*Math.sin(a);p.z=r*Math.cos(a);break}
+  }
+ }
+}
+function reopen(m,players,now){
+ const next=lobby(m.mode)
+ next.members=players.map(q=>({id:q.id,name:q.name,ready:false,watch:false,last:q.last,rev:q.rev}))
+ Object.assign(m,next,{winner:null,results:null,finished:0})
+ for(const p of m.members)stagePlayer(m,p,now)
 }
 function finish(m,now,winner){
  m.phase='results';m.winner=winner;m.finished=now;m.balls=[]
@@ -41,19 +67,19 @@ function finish(m,now,winner){
  })).sort((a,b)=>b.hits-a.hits||b.tags-a.tags||b.saves-a.saves||b.survived-a.survived)
  announce(m,winner,now)
 }
-function canReach(a,b,d=1.72){
- return Math.hypot(a.x-b.x,a.z-b.z,a.y-b.y)<=d&&reachable(a,b,.055)
+function canReach(a,b,d=1.72,mode='freeze'){
+ return Math.hypot(a.x-b.x,a.z-b.z,a.y-b.y)<=d&&reachable(a,b,.055,mode)
 }
 function updateBattle(m,players,now){
  for(const p of players)if(p.down&&now>=p.down){
-  spawnWinter(p,now);p.safe=now+2200
+  spawnWinter(p,now,m.mode);p.safe=now+2200
  }
  m.balls=m.balls.filter(b=>{
   const owner=players.find(p=>p.id===b.who)
   if(!owner)return false
   const f=Math.min(1,(now-b.t)/b.duration)
   if(f<=b.f)return true
-  const impact=traceBall(b,b.f,f,fieldBounds,players.filter(p=>p.role!==owner.role&&!p.down&&p.safe<=now))
+  const impact=traceBall(b,b.f,f,grounds.battle.obstacles,players.filter(p=>p.role!==owner.role&&!p.down&&p.safe<=now))
   b.f=f
   if(!impact)return true
   const target=impact.hit
@@ -92,11 +118,14 @@ function advanceWinter(m,now){
   if(players.length>=min&&players.every(p=>p.ready))assignSides(m,now)
   return
  }
- if(m.phase==='results')return
+ if(m.phase==='results'){
+  if(players.length&&players.every(p=>p.again))reopen(m,players,now)
+  return
+ }
  if(m.phase==='count'){
-  if(players.length<winterModes.find(k=>k.id===m.mode).min){
-   m.phase='lobby';m.start=m.round=0
-   for(const p of players)p.ready=false
+  if(players.length!==m.startCount){
+   reopen(m,players,now)
+   announce(m,'Lineup changed. Ready up again.',now)
    return
   }
   if(now<m.start)return
@@ -121,13 +150,15 @@ function advanceWinter(m,now){
 }
 function winterMove(m,p,input,now){
  if(!input||input.round!==m.round||input.rev!==p.rev||p.watch||p.down||p.frozen||p.found)return
- if(m.phase!=='live'&&!(m.phase==='hide'&&p.role==='Hider'))return
+ if(m.phase!=='lobby'&&m.phase!=='live'&&!(m.phase==='hide'&&p.role==='Hider'))return
  const {x,z,a,y,move}=input
  if(![x,z,a,y].every(Number.isFinite))return
+ // Idle guests do not need a new pose timestamp or a database write on every poll.
+ if(!move&&!p.move&&!p.rescue&&!input.rescue&&x===p.x&&z===p.z&&y===p.y&&Math.abs(a-p.a)<1e-6)return
  const distance=Math.hypot(x-p.x,z-p.z)
  const dt=Math.max(0,Math.min(500,now-p.at))
  const budget=Math.min(4.9,(p.credit??.48)+dt*.0093)
- if(distance>budget+.06||!fieldClear(x,z)||!reachable(p,{x,z})){
+ if(distance>budget+.06||!fieldClear(x,z,m.mode)||!reachable(p,{x,z},.2,m.mode)){
   p.rev++;p.move=0;p.at=now;return
  }
  Object.assign(p,{x,z,a:Math.atan2(Math.sin(a),Math.cos(a)),y:Math.min(1.2,Math.max(0,y)),move:move===2?2:move===1?1:0,at:now,credit:Math.max(0,budget-distance)})
@@ -141,16 +172,17 @@ function winterMove(m,p,input,now){
 function winterAction(m,p,c,now){
  if(c.type==='ready'&&m.phase==='lobby'&&!p.watch)p.ready=!!c.value
  if(c.type==='again'&&m.phase==='results'){
-  const next=lobby(m.mode)
-  next.members=m.members.map(q=>({id:q.id,name:q.name,watch:q.watch,ready:false,last:q.last}))
-  Object.assign(m,next,{winner:null,results:null,finished:0})
+  if(p.watch)return 'Only players can request a rematch.'
+  p.again=true
  }
  if(c.type==='chat'){
+  if(c.round!==undefined&&c.round!==m.round)return 'The round changed. Check your draft.'
   const text=typeof c.text==='string'?c.text.trim().slice(0,126):''
   if(!text||now-(p.posted||0)<1000)return 'Please wait a moment.'
   p.posted=now
-  const group=p.watch||p.found?'Spectators':c.team&&m.mode==='battle'&&p.role?p.role:'Match'
-  announce(m,text,now,{group,who:p.id,name:p.name})
+  if(c.team&&(m.mode!=='battle'||!p.role||p.watch))return 'Team chat is unavailable.'
+  const group=p.watch||p.found?'Spectators':c.team?p.role:'Match'
+  announce(m,text,now,{group,who:p.id,name:p.name,messageId:crypto.randomUUID(),key:c.key})
  }
  if(!['fire','tag'].includes(c.type))return
  if(m.phase!=='live'||p.watch||p.found||p.down||c.round!==m.round||c.rev!==p.rev)return
@@ -161,7 +193,7 @@ function winterAction(m,p,c,now){
  }
  if(c.type==='tag'&&p.role==='Seeker'){
   const h=m.members.find(q=>q.id===c.target&&q.role==='Hider'&&!q.found)
-  if(!h||!canReach(p,h))return 'Move closer to tag.'
+  if(!h||!canReach(p,h,1.72,'hide'))return 'Move closer to tag.'
   h.found=now;h.move=0;p.tags++;announce(m,h.name+' was found!',now)
  }
 }
@@ -171,7 +203,8 @@ function winterStep(list,guests,id,request,now,heat){
  const valid=cmd&&typeof cmd.key==='string'&&cmd.key.length<=64&&cmd.key.length>0
  for(const m of list){
   m.members=m.members.filter(p=>live.has(p.id))
-  if(!contestants(m).length||m.finished&&now-m.finished>60000)m.members=[]
+  if(!contestants(m).length)m.members=[]
+  else if(m.finished&&now-m.finished>60000)reopen(m,contestants(m).filter(p=>p.again),now)
   else if(m.phase!=='lobby')advanceWinter(m,now)
  }
  list=list.filter(m=>m.members.length)
@@ -190,7 +223,9 @@ function winterStep(list,guests,id,request,now,heat){
    if(watch&&!['live','hide','count'].includes(game.phase))error='The match has not started.'
    else if(!watch&&(game.phase!=='lobby'||contestants(game).length>=20))error='The match is full or already running.'
    else{
-    game.members.push({id,name:g.name,watch,ready:false,last:cmd.key})
+    const joined={id,name:g.name,watch,ready:false,last:cmd.key}
+    game.members.push(joined)
+    if(!watch)stagePlayer(game,joined,now)
     announce(game,g.name+(watch?' is watching.':' joined.'),now)
     m=game
    }
@@ -208,6 +243,9 @@ function winterStep(list,guests,id,request,now,heat){
  list=list.filter(game=>contestants(game).length)
  return {list,error}
 }
+function canReadWinter(e,p){
+ return !e.group||e.group==='Match'||e.group===p.role||e.group==='Spectators'&&(p.watch||p.found)
+}
 function winterView(list,id,guests,after,round,now){
  const games=list.map(m=>({mode:m.mode,phase:m.phase,count:contestants(m).length}))
  const m=list.find(m=>m.members.some(q=>q.id===id))
@@ -215,7 +253,7 @@ function winterView(list,id,guests,after,round,now){
  if(!m)return {games,guests:guests.filter(p=>!taken.has(p.id))}
  const me=m.members.find(q=>q.id===id)
  const blind=m.phase==='hide'&&me.role==='Seeker'
- const playing=['count','live','hide'].includes(m.phase)
+ const playing=['lobby','count','live','hide'].includes(m.phase)
  const roster=[]
  const members=m.members.map(p=>{
   const visible=playing&&!p.watch&&!p.found&&!p.down&&(!blind||p.id===id)
@@ -223,9 +261,9 @@ function winterView(list,id,guests,after,round,now){
    const g=guests.find(q=>q.id===p.id)
    roster.push({...g,x:p.x??0,z:p.z??0,y:p.y??0,a:p.a??0,move:p.move||0,emote:p.fired&&p.fired+440>now?6:0,seat:null,zone:0,seen:p.at||g.seen})
   }
-  return {id:p.id,name:p.name,role:p.role,watch:p.watch,ready:p.ready,hp:p.hp,down:p.down,safe:p.safe,frozen:p.frozen,found:p.found,visible,hits:p.hits,kills:p.kills,shots:p.shots,tags:p.tags,saves:p.saves}
+  return {id:p.id,name:p.name,role:p.role,watch:p.watch,ready:p.ready,again:p.again,hp:p.hp,down:p.down,safe:p.safe,frozen:p.frozen,found:p.found,visible,hits:p.hits,kills:p.kills,shots:p.shots,tags:p.tags,saves:p.saves}
  })
- const feed=m.feed.filter(e=>(m.round!==round||e.seq>after)&&(!e.group||e.group==='Match'||e.group===me.role||e.group==='Spectators'&&(me.watch||me.found)))
+ const feed=m.feed.filter(e=>(m.round!==round||e.seq>after)&&canReadWinter(e,me))
  const match={mode:m.mode,phase:m.phase,round:m.round,start:m.start,end:m.end,red:m.red,blue:m.blue,balls:m.balls,results:m.results,winner:m.winner,
   members,feed,seq:m.seq,rev:me.rev,rescue:me.rescue}
  return {games,match,guests:roster}
@@ -243,6 +281,17 @@ export async function matchSync(sql,room,row,guests,id,request,now,heat){
     const fresh=await sql('SELECT id,nickname,state,seen FROM guests WHERE room=? AND seen>?',room,now-24000).all()
     guests=fresh.results.map(g=>({...JSON.parse(g.state),id:g.id,name:g.nickname,seen:g.seen}))
     continue
+   }
+  }
+  if(request?.cmd?.type==='chat'&&!error){
+   const m=list.find(g=>g.members.some(p=>p.id===id))
+   const e=m?.feed.find(a=>a.who===id&&a.key===request.cmd.key)
+   if(!e)error='Message not sent. The round changed.'
+   else{
+    // Record only the intended recipients. A later report cannot include another team's messages.
+    const audience=m.members.filter(p=>canReadWinter(e,p)).map(p=>p.id)
+    await sql('INSERT OR IGNORE INTO match_chat(id,room,who,channel,content,stamp,audience) VALUES(?,?,?,?,?,?,?)',
+     e.messageId,room,id,e.group,e.text,e.at,JSON.stringify(audience)).run()
    }
   }
   return {...winterView(list,id,guests,request?.after||0,request?.round,now),error}

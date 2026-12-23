@@ -1,5 +1,5 @@
 import {createGames,createThrow} from './games.js'
-import {launchBall,fieldClear,barricades} from './winter.js'
+import {launchBall,fieldClear,grounds} from './winter.js'
 import {defaults as presets,restored,faceNames,stature} from './identity.js'
 import {createRacing} from './racing.js'
 import {scoreboard} from './arena.js'
@@ -14,7 +14,7 @@ const $=s=>document.getElementById(s),canvas=$('park'),sky=$('sky'),flakes=$('fl
 const {cos,sin,PI,max,min,hypot}=Math,T=2*PI,clamp=(x,a,b)=>max(a,min(b,x))
 const skyCtx=sky.getContext('2d',{willReadFrequently:true}),fx=flakes.getContext('2d')
 let reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-let engine,world,fieldWorld,W,H,fxW,fxH,F,ratio=1,cam=[0,1.72,16.9],yaw=0,pitch=.238,lens=1,rot=[0,1,0,1],dirty=true,snow=!reduced,locked=false
+let engine,world,W,H,fxW,fxH,F,ratio=1,cam=[0,1.72,16.9],yaw=0,pitch=.238,lens=1,rot=[0,1,0,1],dirty=true,snow=!reduced,locked=false
 let pulse=new Set(),keys=new Set(),walkX=0,walkY=0,drag=null,padID=null,last=0,phase=0,still=0,clearHint=0
 const stars=Array.from({length:4900},()=>{
  let a=Math.random()*T,h=Math.random()*1.51
@@ -157,23 +157,30 @@ let homes=Array.from({length:9},(_,id)=>({style:id%4,on:true})),recent='',seatOr
 let noticeTimer
 function toast(s){$('notice').textContent=s;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').textContent='',3100)}
 function state(){if(games.active()&&games.origin())return games.origin().pose;let {x,y,z,a,move,seat,emote,zone,outfit}=me;return race.snapshot({x,y,z,a,move,seat,emote,zone,outfit})}
+// Blocked players remain anonymous physical participants in a match.
 function guestPose(p){
+ if(games.active()){
+  p={...p,playground:me.playground}
+  if(blocked.has(p.id))Object.assign(p,{name:'Player',outfit:presets[0].slice(),emote:0})
+ }
  const old=others.get(p.id),prev=old?.target
  const q=receivePose(old,p,performance.now())
- if(old!==q||prev.x!==p.x||prev.z!==p.z||prev.y!==p.y||prev.a!==p.a||prev.move!==p.move||prev.emote!==p.emote||p.outfit.some((n,i)=>n!==prev.outfit[i]))dirty=true
+ if(old!==q||prev.name!==p.name||prev.x!==p.x||prev.z!==p.z||prev.y!==p.y||prev.a!==p.a||prev.move!==p.move||prev.emote!==p.emote||p.outfit.some((n,i)=>n!==prev.outfit[i]))dirty=true
  return q
 }
 function streamedPose(p){
- if(others.has(p.id)&&!blocked.has(p.id))others.set(p.id,guestPose(p))
+ if(others.has(p.id)&&(games.active()||!blocked.has(p.id)))others.set(p.id,guestPose(p))
 }
 function guests(list){
  let next=new Map()
  for(let p of list){
-  if(p.id===me.id||blocked.has(p.id))continue
+  if(p.id===me.id||blocked.has(p.id)&&!games.active())continue
   next.set(p.id,guestPose(p))
  }
  if(others.size!==next.size||[...others.keys()].some(id=>!next.has(id))){dirty=true;if(panel==='people')setTimeout(()=>{if(panel==='people')people()},0)}
- others=next;$('count').textContent=String(1+others.size)
+ others=next
+ const n=games.game()?.members.filter(q=>!q.watch).length??1+others.size
+ $('count').textContent=String(n)
 }
 function event(e){
  let {who,nickname,kind,content,stamp}=e
@@ -182,7 +189,7 @@ function event(e){
  if(games.active()&&['chat','ball','gift'].includes(kind))return
  if(kind==='chat'){
   if(age<8)talking.set(who,{text:content,until:stamp+8000})
-  log(nickname,content,who,stamp)
+  log(nickname,content,who,stamp,'',{parkSeq:e.seq})
  }else if(kind==='wish'){
   wishes.push({name:nickname,text:content});if(wishes.length>30)wishes.shift()
   if(age<6)toast(nickname+' left a wish on the tree.')
@@ -203,12 +210,13 @@ function event(e){
 }
 let net
 function makeSession(){
- return new ParkSession({room,state,gameInput:games.input,onGame:games.receive,raceInput:race.raceInput,onRace:race.receive,onRenew:id=>{me.id=id},onEvent:event,onPlayers:guests,onPose:streamedPose,onError:toast,onBusy:()=>{stand();toast('That seat is taken.')},onStatus:s=>$('net').textContent=s})
+ return new ParkSession({room,state,gameInput:games.input,onGame:games.receive,onSent:chatAck,raceInput:race.raceInput,onRace:race.receive,onRenew:id=>{me.id=id},onEvent:event,onPlayers:guests,onPose:streamedPose,onError:toast,onBusy:()=>{stand();toast('That seat is taken.')},onStatus:s=>$('net').textContent=s})
 }
 function emit(kind,text='',more={}){
  if(!net?.active)return
  if(Date.now()-lastEvent<(kind==='ball'?715:1190)){toast('Wait a moment before sending again.');return false}
- lastEvent=Date.now();net.send({kind,text,...more});return true
+ if(!net.send({kind,text,...more})){toast('Please wait for the previous action.');return false}
+ lastEvent=Date.now();return true
 }
 function randomName(){
  const choose=a=>a[Math.floor(Math.random()*a.length)]
@@ -427,7 +435,10 @@ function options(){
 }
 $('settings').onclick=options
 function people(){
- const p=dialog('people','Players · '+(1+others.size)+'/50')
+ const game=games.game()
+ const players=game?game.members.filter(q=>!q.watch):[me,...others.values()]
+ const p=dialog('people','Players · '+players.length+(game?'/20':'/50'))
+ if(game)el(p,'p',game.members.length-players.length+' watching')
  el(p,'p',room==='plaza'?'Public park · Everyone with this link joins here.':'Private room · Only share this link with friends.')
  btn(p,'Copy invite link',async()=>{
   try{await navigator.clipboard.writeText(location.href);toast('Room link copied')}
@@ -435,13 +446,17 @@ function people(){
  },'primary')
  el(p,'div',me.name+'  ·  You','item')
  const roster=el(p,'div','','roster')
- for(let g of [...others.values()].sort((a,b)=>a.name.localeCompare(b.name)))btn(roster,g.name+(muted.has(g.id)?'  ·  Muted':'')+'  ›',()=>profile(g),'row')
- if(!others.size)el(p,'p','Invite someone to join you.')
+ for(const g of [...(game?game.members:others.values())].sort((a,b)=>a.name.localeCompare(b.name))){
+  if(g.id===me.id)continue
+  if(blocked.has(g.id)){el(roster,'div','Blocked player','item');continue}
+  btn(roster,g.name+(g.watch?' · Watching':'')+(muted.has(g.id)?'  ·  Muted':'')+'  ›',()=>profile(g),'row')
+ }
+ if(players.length===1)el(p,'p','Invite someone to join you.')
  btn(p,'Chat history',historyView,'row')
  if(blocked.size)btn(p,'Unblock all ('+blocked.size+')',()=>{blocked.clear();people()},'row')
  if(gifts.length){el(p,'div','Your gifts','label');for(let g of gifts.slice(-6).reverse())el(p,'p',g)}
 }
-function profile(g){
+function profile(g,message){
  let p=dialog('profile',g.name)
  if(!games.active())btn(p,'Give a gift',()=>{
   let w=dialog('gift','Gift for '+g.name)
@@ -450,19 +465,46 @@ function profile(g){
  btn(p,muted.has(g.id)?'Unmute':'Mute chat',()=>{if(muted.has(g.id))muted.delete(g.id);else muted.add(g.id);talking.delete(g.id);people()},'row')
  btn(p,'Block for this visit',()=>{blocked.add(g.id);others.delete(g.id);talking.delete(g.id);dirty=true;people()},'row')
  btn(p,'Report player',()=>{
-  let w=dialog('report','Report '+g.name);el(w,'p','Includes the last five chat messages for the park owner to review.')
-  for(let v of ['Harassment','Spam','Inappropriate content'])btn(w,v,()=>{if(emit('report',v,{to:g.id})){muted.add(g.id);close()}},'row')
+  let w=dialog('report','Report '+g.name);el(w,'p','Includes up to five recent messages visible to you for the park owner to review.')
+  for(let v of ['Harassment','Spam','Inappropriate content'])btn(w,v,()=>{if(emit('report',v,{to:g.id,messageId:message?.messageId,parkSeq:message?.parkSeq})){muted.add(g.id);talking.delete(g.id);close()}},'row')
  },'row')
  btn(p,'Back to players',people,'link')
 }
-let unread=0,teamChat=false
+let unread=0,teamChat=false,draftSerial=0,pendingChat=null,sendAt=0,sendTimer
+const drafts=['',''],unsent=['','']
+const submitChat=$('chatbox').querySelector('button[type=submit]')
+function chatControls(){
+ clearTimeout(sendTimer)
+ const wait=Math.max(0,sendAt-Date.now())
+ submitChat.disabled=!!pendingChat||wait>0
+ submitChat.textContent=pendingChat?'Sending…':wait?Math.ceil(wait/1000)+'s':'Send'
+ $('retryChat').hidden=!unsent[+teamChat]
+ if(wait)sendTimer=setTimeout(chatControls,Math.min(wait+5,1000))
+}
+function chatAck(item,ok){
+ if(!pendingChat||pendingChat.id!==item.draftId)return
+ const {text,channel}=pendingChat
+ pendingChat=null
+ if(ok)sendAt=Date.now()+(item.kind?1190:1020)
+ else{
+  if(channel===+teamChat&&!$('say').value)$('say').value=text
+  else unsent[channel]=text
+ }
+ chatControls()
+}
+$('retryChat').onclick=()=>{
+ const i=+teamChat
+ ;[$('say').value,unsent[i]]=[unsent[i],$('say').value]
+ chatControls();$('say').focus()
+}
 function resetChat(){
+ drafts.fill('');unsent.fill('');pendingChat=null;sendAt=0;chatControls()
  notes=[];talking.clear();unread=0;teamChat=false
  $('unread').hidden=true;$('searchChat').value=$('say').value=''
  $('chatLog').replaceChildren()
 }
-function log(name,text,id,at=Date.now(),group=''){
- notes.push({name,text,id,at,group})
+function log(name,text,id,at=Date.now(),group='',extra={}){
+ notes.push({name,text,id,at,group,...extra})
  if(notes.length>250)notes.shift()
  if(!$('chatbox').hidden)paintChat()
  else if(id&&id!==me.id){
@@ -472,12 +514,12 @@ function log(name,text,id,at=Date.now(),group=''){
 function paintChat(force=false){
  const list=$('chatLog'),bottom=force||list.scrollHeight-list.scrollTop-list.clientHeight<18
  const query=$('searchChat').value.toLowerCase(),offset=list.scrollTop
- const filtered=notes.filter(n=>!blocked.has(n.id)&&!muted.has(n.id)&&(n.name+' '+n.text).toLowerCase().includes(query))
+ const filtered=notes.filter(n=>(teamChat?n.group===games.player()?.role:n.group!=='Red'&&n.group!=='Blue')&&!blocked.has(n.id)&&!muted.has(n.id)&&(n.name+' '+n.text).toLowerCase().includes(query))
  list.replaceChildren()
  for(const n of filtered.slice($('searchChat').hidden?-5:0)){
   const row=el(list,'div','',n.id===me.id?'mine':n.id?'':'system')
-  const player=others.get(n.id)
-  if(player)btn(row,n.name,()=>profile(player),'speaker')
+  const player=others.get(n.id)||games.member(n.id)
+  if(player&&n.id!==me.id)btn(row,n.name,()=>profile(player,n),'speaker')
   else el(row,'b',n.name)
   el(row,'time',(n.group?n.group+' · ':'')+new Date(n.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))
   el(row,'div',n.text)
@@ -492,7 +534,8 @@ function chat(expanded=false){
  unlock();close();body.classList.add('typing');$('chatbox').hidden=false
  $('unread').hidden=true;unread=0
  const team=games.game()?.mode==='battle'&&games.player()?.role&&!games.watching()
- if(!team)teamChat=false
+ if(!team&&teamChat){teamChat=false;$('say').value=drafts[0]}
+ chatControls()
  $('scope').hidden=!team
  $('scope').setAttribute('aria-pressed',teamChat)
  $('chatTitle').textContent=teamChat?'Team chat':games.watching()?'Spectators':games.active()?'Match chat':'Park chat'
@@ -502,17 +545,22 @@ function chat(expanded=false){
  paintChat(true);$(expanded===true?'searchChat':'say').focus()
 }
 $('talk').onclick=()=>chat();$('people').onclick=people;$('cancel').onclick=close
-$('scope').onclick=()=>{teamChat=!teamChat;chat()}
+$('scope').onclick=()=>{
+ drafts[+teamChat]=$('say').value;teamChat=!teamChat;$('say').value=drafts[+teamChat];chat()
+}
 $('expandChat').onclick=()=>chat($('searchChat').hidden)
 $('searchChat').oninput=()=>paintChat(true)
 $('latest').onclick=()=>paintChat(true)
 $('chatLog').onscroll=()=>{const l=$('chatLog');$('latest').hidden=l.scrollTop+l.clientHeight>=l.scrollHeight-18}
 $('chatbox').onsubmit=e=>{
  e.preventDefault();const text=$('say').value.trim()
- if(!text)return
- if(games.active()?games.send('chat',{text,team:teamChat}):emit('chat',text)){
+ if(!text||pendingChat||Date.now()<sendAt)return
+ const draftId=++draftSerial
+ if(games.active()?games.send('chat',{text,team:teamChat,draftId}):emit('chat',text,{draftId})){
+  pendingChat={id:draftId,text,channel:+teamChat}
+  drafts[+teamChat]='';chatControls()
   $('say').value='';$('searchChat').value='';paintChat(true);$('say').focus()
- }
+ }else if(games.active())toast('Please wait. Your draft is saved.')
 }
 function emotes(){
  let p=dialog('emotes','Emotes')
@@ -651,22 +699,30 @@ function winterPreview(mode){
 }
 async function inviteRoom(){
  try{await navigator.clipboard.writeText(location.href);toast('Room link copied · Choose the same game after joining.')}
- catch{const f=el($('content'),'input');f.value=location.href;f.readOnly=true;f.select()}
+ catch{if(!panel)games.showMatch();const f=el($('content'),'input');f.value=location.href;f.readOnly=true;f.select()}
 }
 const games=createGames({me,net:()=>net,others:()=>others,race,panel:()=>panel,dialog,el,btn,toast,close,stop,
  preview:winterPreview,invite:inviteRoom,refresh:()=>dirty=true,
- prepare(){
+ mask(match){
+  if(!blocked.size)return
+  for(const p of [...match.members,...match.results||[]])if(blocked.has(p.id)){
+   for(const e of match.feed)if(!e.who&&e.text.includes(p.name))e.text=e.text.replaceAll(p.name,'Player')
+   p.name='Player'
+  }
+ },
+ transition(){others.clear();boom=null;snowballs.clear();dirty=true},
+ prepare(mode){
   if(photo)photoMode()
   close();unlock();stand();snowballs.clear()
   const saved={pose:state(),view:[yaw,pitch,third,shoulder,lens],notes}
   notes=[];resetChat();steps=[];boost=jumpV=0;sprint=false;$('sprint').setAttribute('aria-pressed',false)
-  Object.assign(me,{zone:0,seat:null,y:0,emote:0,move:0,inField:true})
+  Object.assign(me,{zone:0,seat:null,y:0,emote:0,move:0,inField:true,playground:mode!=='hide'})
   third=true;shoulder=0;lens=1;updateMode()
   return saved
  },
  restore(saved){
-  close();unlock();snowballs.clear();steps=[];jumpV=0
-  Object.assign(me,saved.pose,{inField:false,motion:null,move:0,y:0,emote:0})
+  close();unlock();snowballs.clear();others.clear();steps=[];jumpV=0
+  Object.assign(me,saved.pose,{inField:false,playground:false,motion:null,move:0,y:0,emote:0})
   const [a,b,c,d,e]=saved.view
   third=c;shoulder=d;lens=e;aim(a,b);updateMode()
   resetChat();notes=saved.notes
@@ -679,9 +735,9 @@ const games=createGames({me,net:()=>net,others:()=>others,race,panel:()=>panel,d
  },
  resetChat,message:e=>{
   if(blocked.has(e.who)||muted.has(e.who))return
-  log(e.name||'Game',e.text,e.who,e.at,e.group)
+  log(e.name||'Game',e.text,e.who,e.at,e.group,{messageId:e.messageId})
   if(e.name&&e.group==='Match'&&games.game().mode!=='hide'&&net.now()-e.at<7000)talking.set(e.who,{text:e.text,until:e.at+7000})
-  if(!e.name&&!e.hit&&net.now()-e.at<1200)toast(e.text)
+  if(!e.name&&!e.hit&&games.game().phase!=='lobby'&&net.now()-e.at<1200)toast(e.text)
  },
  win:()=>{if(!reduced){burst();burst()}},
  cancel:()=>snowballs.cancel(),ball:b=>snowballs.add(b),
@@ -752,7 +808,7 @@ $('interact').onpointerdown=e=>{
 }
 $('interact').onlostpointercapture=games.release
 function clearAt(x,z){
- if(me.inField)return fieldClear(x,z)
+ if(me.inField)return fieldClear(x,z,games.game().mode)
  const path=z< -19&&z> -32&&abs(abs(x)-6)<1.24
  const stand=z<= -31&&z>= -36.5&&abs(x)<12.74
  if(me.zone?(abs(x)>3.51||abs(z)>3.01):hypot(x,z)>22.65&&!path&&!stand)return false
@@ -766,7 +822,7 @@ function clearAt(x,z){
  return true
 }
 let vx=0,vz=0,steps=[]
-function walk(dt,t){
+function walk(dt,t,aiming=false){
  if(me.emote&&t>emoteEnd){me.emote=0;dirty=true;net.poke()}
  let k=n=>+(keys.has(n)||pulse.has(n));if(pulse.size)dt=max(.051,dt)
  let f=k('KeyW')+k('ArrowUp')-k('KeyS')-k('ArrowDown')-walkY
@@ -779,6 +835,7 @@ function walk(dt,t){
   dirty=true
  }
  if(me.seat&&(r||f))stand()
+ if(aiming){me.a=angle(PI-targetYaw);me.emote=0}
  let ice=onRink(me)
  let speed=(running?6.14:3.13)*(boost>t?1.31:1)*(ice?1.45:1)/max(1,hypot(f,r))
  let push=ice?1-Math.exp(-dt*2.1):1
@@ -800,7 +857,7 @@ function walk(dt,t){
   if(me.move){me.move=0;dirty=true;net.poke()}
   return
  }
- if(me.emote!==6||t>=emoteEnd){me.a=Math.atan2(dx,dz);me.emote=0}
+ if(!aiming&&(me.emote!==6||t>=emoteEnd)){me.a=Math.atan2(dx,dz);me.emote=0}
  if(!me.move)net.poke()
  me.move=running?2:1;dirty=true
  if(ice&&t-lastIce>12000){toast('Frozen pond · Glide on the ice');lastIce=t}
@@ -817,7 +874,7 @@ function cameraPosition(t,height){
  }
  const following=games.follow()
  if(following){
-  const boomView=orbit(following,world,{yaw,pitch,distance:dist,side:0,first:false},dt,boom)
+  const boomView=orbit(following,grounds[games.game().mode],{yaw,pitch,distance:dist,side:0,first:false},dt,boom)
   boom=boomView;cam=boom.eye;shownPitch=boom.angle;return
  }
  const chase=race.camera(third)
@@ -827,7 +884,7 @@ function cameraPosition(t,height){
   return
  }
  const aiming=snowballs.charging()
- boom=orbit(me,games.active()?fieldWorld:world,{yaw,pitch:aiming&&third?min(-.17,pitch):pitch,distance:dist,side:aiming&&third?hand:shoulder,first:!third},reduced?1:dt,boom)
+ boom=orbit(me,games.active()?grounds[games.game().mode]:world,{yaw,pitch:aiming&&third?min(-.17,pitch):pitch,distance:dist,side:aiming&&third?hand:shoulder,first:!third},reduced?1:dt,boom)
  cam=boom.eye;shownPitch=boom.angle
 }
 let lastRenderQuality=false,lastMotion=-Infinity
@@ -914,7 +971,7 @@ function render(moving,t){
 }
 function updateLabels(){
  const root=$('labels')
- if(games.game()?.mode==='hide'||showcase()||race.podium()||panel==='races'){if(root.childElementCount)root.replaceChildren();return}
+ if(games.game()?.mode==='hide'&&games.game().phase!=='lobby'||showcase()||race.podium()||panel==='races'){if(root.childElementCount)root.replaceChildren();return}
  const visible=new Set(),tags=[],now=net.now()
  for(let [id,m] of talking)if(m.until<=now)talking.delete(id)
  for(let p of [me,...others.values()]){
@@ -930,15 +987,15 @@ function updateLabels(){
    let hidden=false
    for(let j=1;j<18;j++){
     let x=cam[0]+(p.x-cam[0])*j/18,z=cam[2]+(p.z-cam[2])*j/18
-    if(hypot(x,z)<4.02||world.obstacles.some(([u,v,r,d,a])=>d&&r>3&&abs((x-u)*cos(a)-(z-v)*sin(a))<r&&abs((x-u)*sin(a)+(z-v)*cos(a))<d)){hidden=true;break}
+    if((!me.playground&&hypot(x,z)<4.02)||(games.active()?grounds[games.game().mode]:world).obstacles.some(([u,v,r,d,a])=>d&&(r>3||me.playground)&&abs((x-u)*cos(a)-(z-v)*sin(a))<r&&abs((x-u)*sin(a)+(z-v)*cos(a))<d)){hidden=true;break}
    }
    if(hidden)continue
   }
   let id='tag'+p.id,n=$(id)
   if(!n){n=el(root,'div','','tag');n.id=id}
   const role=games.member(p.id)?.role||''
-  if(n.dataset.role!==role||n.dataset.said!==(talk?.text||'')){
-   n.replaceChildren();n.dataset.said=talk?.text||''
+  if(n.dataset.name!==p.name||n.dataset.role!==role||n.dataset.said!==(talk?.text||'')){
+   n.replaceChildren();n.dataset.name=p.name;n.dataset.said=talk?.text||''
    if(talk)el(n,'span',talk.text)
    n.dataset.role=role
    n.append(document.createTextNode((role?role+' · ':'')+p.name))
@@ -984,11 +1041,11 @@ function effects(dt,t){
  if(sec!==lastSec){
   lastSec=sec
   if(playingPark&&(sec+28800)%86400<25&&!me.zone)burst()
-  if(treeUntil>t)burst()
+  if(treeUntil>t&&!me.playground)burst()
  }
  if(!showcase()&&!me.zone&&!reduced){
   const gx=present.x-cam[0],gz=cam[2]-present.z
-  if(hypot(gx,gz)<11&&gx*.417+gz*.909>.4){
+  if(!me.playground&&hypot(gx,gz)<11&&gx*.417+gz*.909>.4){
    for(let j=0;j<5;j++){
     const phase=(t*.00058+j*.37)%1
     const p=project(gx+.55*cos(j*2.71),.42+phase*.62-cam[1],gz-.23,F,W,H)
@@ -1010,7 +1067,7 @@ function effects(dt,t){
    mist.addColorStop(0,'rgba(236,248,255,'+(.25*sin(phase*7.1))+')');mist.addColorStop(1,'#d2eaff00');disc(fx,x,y,r,mist)
   }
  }
- if(treeUntil>t&&!me.zone){
+ if(treeUntil>t&&!me.zone&&!me.playground){
   let pt=project(-cam[0],6-cam[1],cam[2],focal(fxW,fxH),fxW,fxH)
   if(pt){let [x,y,k]=pt,grad=fx.createRadialGradient(x,y,0,x,y,7*k)
    grad.addColorStop(0,'hsla('+((sec*73)%360)+',94%,64%,.38)');grad.addColorStop(1,'transparent')
@@ -1041,7 +1098,7 @@ function animate(t){
   race.frame();games.frame()
   if(race.active()){pulse.clear();move=true}
   else if(!games.free()){me.move=0;pulse.clear()}
-  else if((!panel&&$('chatbox').hidden)||me.y>0)walk(dt,t)
+  else if((!panel&&$('chatbox').hidden)||me.y>0)walk(dt,t,snowballs.charging())
   if(updatePose(me,dt,games.active()?null:steps,t))move=true
   if(!me.zone&&!me.seat&&me.move)clearHint=t
   for(let g of others.values()){
@@ -1208,7 +1265,7 @@ $('sprint').onclick=()=>{$('sprint').setAttribute('aria-pressed',sprint=!sprint)
 window.onresize=resize
 async function init(){
  $('meter').hidden=!metrics
- world=build();fieldWorld={obstacles:[...world.obstacles,...barricades]};giftQR=await paintSign(world.atlas)
+ world=build();giftQR=await paintSign(world.atlas)
  engine=await renderer(canvas,sky,world)
  document.documentElement.classList.toggle('software',!engine.gpu)
  resize();render(false,0)

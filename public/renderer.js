@@ -57,12 +57,18 @@ function hardware(gl,mesh,lights,atlas){
   attrs.forEach((v,i)=>{gl.enableVertexAttribArray(v);gl.vertexAttribPointer(v,3,gl.FLOAT,false,36,12*i)})
   gl.drawArrays(gl.TRIANGLES,0,n)
  }
- const geo=buffer(mesh),actors=gl.createBuffer(),sprites=[]
- for(let i=0;i<lights.length;i+=7){
-  let [x,y,z,r,g,b,size]=lights.subarray(i,i+7)
-  for(let [a,v] of [[-1,-1],[1,-1],[1,1],[1,1],[-1,1],[-1,-1]])sprites.push(x,y,z,r,g,b,a,v,-size)
+ const actors=gl.createBuffer(),scenes=new Map()
+ function geometry(mesh,lights){
+  if(scenes.has(mesh))return scenes.get(mesh)
+  const sprites=[]
+  for(let i=0;i<lights.length;i+=7){
+   const [x,y,z,r,g,b,size]=lights.subarray(i,i+7)
+   for(const [a,v] of [[-1,-1],[1,-1],[1,1],[1,1],[-1,1],[-1,-1]])sprites.push(x,y,z,r,g,b,a,v,-size)
+  }
+  const scene={geo:buffer(mesh),count:mesh.length/9,bulbs:buffer(new Float32Array(sprites)),glows:sprites.length/9}
+  scenes.set(mesh,scene)
+  return scene
  }
- const bulbs=buffer(new Float32Array(sprites))
  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas)
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
@@ -72,7 +78,8 @@ function hardware(gl,mesh,lights,atlas){
  const paint=(w,h,f,eye,rot,moving,live,interior)=>{
   gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
   gl.uniform3fv(uniforms[0],eye);gl.uniform4fv(uniforms[1],rot);gl.uniform2f(uniforms[2],2*f/w,2*f/h)
-  if(!interior)draw(geo,mesh.length/9)
+  const scene=live?.stage?geometry(live.stage.mesh,live.stage.lights):geometry(mesh,lights)
+  if(!interior)draw(scene.geo,scene.count)
   if(live?.length){
    gl.bindBuffer(gl.ARRAY_BUFFER,actors);gl.bufferData(gl.ARRAY_BUFFER,live,gl.DYNAMIC_DRAW);draw(actors,live.length/9)
   }
@@ -84,7 +91,7 @@ function hardware(gl,mesh,lights,atlas){
    gl.colorMask(true,true,true,true);gl.depthMask(true);gl.blendFunc(gl.ONE,gl.ONE);gl.disable(gl.BLEND)
   }
   if(interior)return
-  gl.enable(gl.BLEND);gl.depthMask(false);draw(bulbs,sprites.length/9);gl.depthMask(true);gl.disable(gl.BLEND)
+  gl.enable(gl.BLEND);gl.depthMask(false);draw(scene.bulbs,scene.glows);gl.depthMask(true);gl.disable(gl.BLEND)
  }
  paint.updateBoard=board=>gl.texSubImage2D(gl.TEXTURE_2D,0,0,3072,gl.RGBA,gl.UNSIGNED_BYTE,board)
  return paint
@@ -114,7 +121,8 @@ export async function renderer(canvas,sky,world){
   }
   batches.push((l+r)*.5,(b+t)*.5,(n+m)*.5,Math.hypot(l-r,t-b,n-m)*.5)
  }
- const frame=groups+4*batches.length
+ const base=groups+4*batches.length
+ let stage=null,frame=base
  function reserve(n){if(n>memory.buffer.byteLength)memory.grow(Math.ceil((n-memory.buffer.byteLength)/65536))}
  reserve(frame)
  new Float32Array(memory.buffer,groups,batches.length).set(batches)
@@ -130,6 +138,15 @@ export async function renderer(canvas,sky,world){
   for(let i=0;i<512;i++)new Uint8Array(memory.buffer,tex+(3072+i)*8192,2048).set(data.subarray(i*2048,(i+1)*2048))
   cached=''
  },draw(w,h,f,eye,rot,moving,live,interior,background){
+  if(stage!==(live?.stage||null)){
+   stage=live?.stage||null;cached='';frame=base
+   if(stage){
+    frame=base+stage.mesh.byteLength+stage.lights.byteLength
+    reserve(frame)
+    new Float32Array(memory.buffer,base,stage.mesh.length).set(stage.mesh)
+    new Float32Array(memory.buffer,base+stage.mesh.byteLength,stage.lights.length).set(stage.lights)
+   }
+  }
   const actors=frame+8*w*h,shadows=live?.shadows
   const mask=actors+Math.max(live?.byteLength||0,shadows?.byteLength||0)
   reserve(mask+(shadows?.length?4*w*h:0))
@@ -145,7 +162,8 @@ export async function renderer(canvas,sky,world){
    else if(interior)new Uint32Array(memory.buffer,frame,w*h).fill(0xff181029)
    else{
     pixels.set(sky.getContext('2d').getImageData(0,0,w,h).data)
-    render(frame,frame+w*h*4,tex,tri,mesh.length/27,light,lights.length/7,w,h,f,...eye,...rot,groups,mode)
+    if(stage)render(frame,frame+w*h*4,tex,base,stage.mesh.length/27,base+stage.mesh.byteLength,stage.lights.length/7,w,h,f,...eye,...rot,0,mode)
+    else render(frame,frame+w*h*4,tex,tri,mesh.length/27,light,lights.length/7,w,h,f,...eye,...rot,groups,mode)
     if(!copy||copy.length!==data.length)copy=new Uint8Array(data.length)
     copy.set(data);cached=key
    }

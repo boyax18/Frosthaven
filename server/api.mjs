@@ -39,7 +39,8 @@ export async function api(req,db){
    sql('SELECT id,state FROM guests WHERE room=?',room),
    sql('SELECT COALESCE(MAX(seq),0) AS last FROM moments WHERE room=? AND stamp<?',room,now-7000),
    sql('DELETE FROM races WHERE changed<?',now-86400000),
-   sql('DELETE FROM matches WHERE changed<?',now-86400000)
+   sql('DELETE FROM matches WHERE changed<?',now-86400000),
+   sql('DELETE FROM match_chat WHERE stamp<?',now-86400000)
   ])
   if(!result[3].meta.changes)return bad(result[4].results.length>=50?'This room is full. Start a private room.':'Nickname in use. Try another.',409)
   const group=result[4].results
@@ -77,7 +78,15 @@ export async function api(req,db){
     if(!target)error='That guest has left.'
     else if(kind==='gift')body=JSON.stringify([msg.to,int(msg.choice,3)])
     else{
-     let logs=await sql("SELECT content FROM moments WHERE room=? AND who=? AND kind='chat' ORDER BY seq DESC LIMIT 5",room,msg.to).all()
+     const selected=clean(msg.messageId,40)
+     let logs
+     if(inMatch||selected){
+      logs=await sql(`SELECT id,channel,content,stamp FROM match_chat
+       WHERE room=? AND who=? AND stamp>? AND EXISTS (SELECT 1 FROM json_each(audience) WHERE value=?)
+       ORDER BY (id=?) DESC,stamp DESC LIMIT 5`,room,msg.to,now-86400000,id,selected).all()
+     }else{
+      logs=await sql("SELECT content FROM moments WHERE room=? AND who=? AND kind='chat' ORDER BY (seq=?) DESC,seq DESC LIMIT 5",room,msg.to,int(msg.parkSeq,Number.MAX_SAFE_INTEGER)).all()
+     }
      queries.push(sql("INSERT OR IGNORE INTO feedback(reporter,subject,nickname,reason,recent,stamp) VALUES(?,?,?,?,?,?)",id,msg.to,target.nickname,body,JSON.stringify(logs.results),now))
     }
    }

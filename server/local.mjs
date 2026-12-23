@@ -32,6 +32,14 @@ function attachLive(server,db){
     clearTimeout(idle)
     peers?.delete(ws)
     if(peers?.size===0)rooms.delete(room)
+    // Give a dropped socket time to resume via HTTP, including a background tab.
+    if(!ws.guest)return
+    const seen=db.prepare('SELECT seen FROM guests WHERE id=?').bind(ws.guest).first()?.seen
+    if(seen==null)return
+    setTimeout(()=>{
+     if([...rooms.get(room)||[]].some(p=>p.guest===ws.guest))return
+     db.prepare('DELETE FROM guests WHERE id=? AND seen=?').bind(ws.guest,seen).run()
+    },8500).unref()
    })
    serveGuest(ws,db,api,(name,row,stream,known,scope)=>{
     if(ws.readyState!==1)return
@@ -42,11 +50,12 @@ function attachLive(server,db){
      rooms.set(room,peers)
      peers.add(ws)
     }
-    ws.scope=scope
+    ws.guest=row[0];ws.scope=scope
     ws.roster=stream?known:null
     const packed=JSON.stringify(row)
-    if(previous===packed)return
-    previous=packed
+    const pose=packed.slice(0,packed.lastIndexOf(','))
+    if(previous===pose)return
+    previous=pose
     const frame=JSON.stringify({pose:row})
     for(const peer of peers){
      // Membership changes are still handled by the next roster sync.

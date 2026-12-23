@@ -394,3 +394,29 @@ body.typing footer,body.typing #toolbox{display:none}
 }
 @media(pointer:coarse),(max-width:680px){#throw:after{content:'Hold & aim'}}
 @media(max-height:500px){#charge{bottom:30px;width:185px}#cancelThrow{bottom:118px}#chatLog{height:28dvh}#chatbox{gap:4px}}
+
+/* The waiting area stays playable with one-tap lobby controls. */
+#lobbyTools{display:flex;gap:5px;padding:4px;background:#07172edb;border:1px solid #9ac3fb44;border-radius:30px}
+#lobbyTools button{font-size:.84rem;height:38px;min-width:64px;padding:0 14px;font-weight:600}
+#lobbyReady{background:#ffda86;color:#14243b}
+#lobbyReady[aria-pressed=true]{background:#155453;color:#cdfff1}
+#lobbyLeave{color:#ffcecc}
+.inMatch:has(#lobbyTools:not([hidden])) #notice{top:calc(146px + env(safe-area-inset-top))}
+#dialog:not([hidden])~#notice{top:8px}
+body:has(#dialog:not([hidden])) #lobbyTools,.typing #lobbyTools{display:none}
+#content .placeName{font-size:.78rem;letter-spacing:.065em;color:#95e3e1;text-transform:uppercase;line-height:1.5}
+.lobbyList{max-height:20dvh;overflow:auto;overflow-wrap:anywhere}
+#matchMenu{max-width:calc(100vw - 104px);white-space:normal}
+#matchRole{overflow-wrap:anywhere}
+#chatbox #retryChat{height:auto;min-height:32px}
+#chatbox #scope[aria-pressed=true]{color:#072334;background:#9ce6dc}
+#chatbox button:disabled{opacity:.7}
+@media(max-width:680px),(max-height:560px){
+ #lobbyTools button{min-width:58px;padding:0 11px}
+ #matchMenu{min-width:0;padding-inline:12px}
+ #matchScore{font-size:.8rem}
+ #dialog:has(.lobbyList){max-height:84dvh}
+}
+@media(min-width:801px) and (max-width:1070px){
+ .inMatch #view span,.inMatch #view kbd{display:none}
+}
