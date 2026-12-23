@@ -930,7 +930,7 @@ function animate(t){
 function resize(){ratio=min(1.5,devicePixelRatio);fxW=flakes.width=innerWidth*ratio;fxH=flakes.height=innerHeight*ratio;dirty=true}
 function look(dx,dy){
  if(race.active())return
- if(showcase()){turntable+=dx*.012;dirty=true;return}
+ if(showcase()){turntable-=dx*.012;dirty=true;return}
  targetYaw=angle(targetYaw+dx*.0034*sensitivity/lens)
  targetPitch=clamp(targetPitch-dy*.0034*sensitivity/lens,third?-.93:-1.32,third?.66:1.4)
  dirty=true
@@ -1013,7 +1013,7 @@ canvas.onpointermove=e=>{
  if(!drag||e.pointerId!==drag[0]||locked)return
  let dx=e.clientX-drag[1],dy=e.clientY-drag[2]
  drag[1]=e.clientX;drag[2]=e.clientY;drag[3]+=abs(dx)+abs(dy)
- look(-dx,-dy)
+ look(dx,dy)
 }
 canvas.onpointerup=e=>{
  if(!drag||e.pointerId!==drag[0])return
