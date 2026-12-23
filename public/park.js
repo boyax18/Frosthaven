@@ -6,7 +6,7 @@ import {orbit,ease} from './camera.js'
 import './icons.js'
 import {ParkSession} from './network.js'
 import {build,liveMesh,palette,cabinObstacles,cabinSeats} from './world.js'
-import {paintSign,hitsSign,present,message} from './gifts.js'
+import {paintSign,hitsSign,present,message,qrLabel} from './gifts.js'
 import {renderer} from './renderer.js'
 const $=s=>document.getElementById(s),canvas=$('park'),sky=$('sky'),flakes=$('flakes')
 const {cos,sin,PI,max,min,hypot}=Math,T=2*PI,clamp=(x,a,b)=>max(a,min(b,x))
@@ -587,9 +587,9 @@ const race=createRacing({me,net:()=>net,names:()=>others,panel:()=>panel,dialog,
 let giftQR=null
 function showGift(){
  if(!giftQR||panel||!playingPark||me.zone||photo||race.active())return
- const p=dialog('gift','Holiday gifts')
+ const p=dialog('gift',qrLabel)
  el(p,'p',message)
- giftQR.alt='InstaPay QR code for an optional gift'
+ giftQR.alt=qrLabel+' for an optional gift'
  p.append(giftQR)
  $('dialog').classList.add('giftDialog')
  $('close').focus({preventScroll:true})
@@ -620,7 +620,7 @@ function prompt(){
    near(-1.7,2.82,1.66,cabin.on?'Turn lights off':'Turn lights on',()=>emit('switch','',{choice:+!cabin.on}))
    near(3,2.27,1.63,playing?'Stop music':'Play music',()=>$('music').click())
   }else{
-   if(giftQR&&!photo)near(present.x,present.z,2.3,'View gift QR',showGift)
+   if(giftQR&&!photo)near(present.x,present.z,2.3,'Enlarge GCash QR',showGift)
    near(-6.4,-34.4,4.8,race.queued()?'Leave race queue':'Race registration',race.queued()?race.unqueue:race.open)
    for(const x of [-6,6])near(x,-19.65,2.2,'Ice Race arena',race.open)
    for(let d of world.doors)near(d.x,d.z,2.38,'Enter cabin '+d.id,()=>portal(d,true))

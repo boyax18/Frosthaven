@@ -1,6 +1,7 @@
 // Front faces the entrance. Keep the inner post outside the paved path.
 export const sign={x:3.57,z:7.62,a:-.43,halfWidth:1.18,bottom:1.03,top:3.13}
 export const message='Small gifts are highly appreciated.'
+export const qrLabel='GCash QR Code'
 const {sin,cos,abs,PI}=Math
 const {x,z,a,halfWidth,bottom,top}=sign
 const s=sin(a),c=cos(a)
@@ -71,14 +72,25 @@ export async function paintSign(atlas){
  ctx.fillStyle='#083e34';ctx.fillRect(0,0,512,512)
  ctx.strokeStyle='#eac77d';ctx.lineWidth=3;ctx.strokeRect(10,10,492,492)
  ctx.textAlign='center';ctx.fillStyle='#fff4d1';ctx.font='bold 43px Georgia, serif'
- ctx.fillText('Small gifts are',256,65,455)
- ctx.fillText('highly appreciated.',256,118,456)
+ ctx.fillText('Small gifts are',256,58,455)
+ ctx.fillText('highly appreciated.',256,105,456)
  if(ready){
   // Compensate for the rectangular sign so the printed code stays square.
   ctx.imageSmoothingQuality='high'
-  ctx.fillStyle='white';ctx.fillRect(110,135,292,333)
-  ctx.drawImage(img,110,135,292,333)
-  ctx.font='bold 23px Arial';ctx.fillStyle='#ffdc8e';ctx.fillText('ENLARGE QR',256,493)
+  ctx.fillStyle='white';ctx.fillRect(110,118,292,333)
+  ctx.drawImage(img,110,118,292,333)
+  // Keep the GCash label and expand icon clear of the white scan margin.
+  ctx.fillStyle='#0755c5';ctx.fillRect(110,455,292,43)
+  ctx.fillStyle='white';ctx.font='bold 32px Arial, sans-serif'
+  ctx.fillText(qrLabel,236,488,232)
+  ctx.strokeStyle='white';ctx.lineWidth=3
+  for(const dx of [-1,1])for(const dy of [-1,1]){
+   ctx.beginPath()
+   ctx.moveTo(375+dx*4,476+dy*11)
+   ctx.lineTo(375+dx*11,476+dy*11)
+   ctx.lineTo(375+dx*11,476+dy*4)
+   ctx.stroke()
+  }
  }else{
   ctx.font='178px Georgia';ctx.fillStyle='#f9c664';ctx.fillText('★',256,345)
   ctx.font='italic 43px Georgia';ctx.fillText('Happy holidays!',256,438)
