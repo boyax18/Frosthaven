@@ -603,7 +603,7 @@ function guide(){
  ['Treasure hunt',found.size+' / 5 violet presents found. Look along paths and near the forest.'],
  ['Voice chat','Open Chat to turn your mic and speakers on or off separately. Voice is shared with everyone listening in the displayed channel, including both teams. A moving wave means someone is speaking.'],
  ['Controls','WASD to walk, Shift to run, C to duck, V to crawl, repeat either to stand, Space to jump. Hold Shift while crouched to sneak faster. Drag to look or click to capture the mouse. Scroll or use + and − for distance. Q switches first and third person. X enters shoulder view and swaps sides.'],
- ['With friends','Enter to chat, B for emotes and hold T or drag the snowball button to aim. Release to throw. Open Players to invite, give gifts or manage chat. P takes you to photo mode.']
+ ['With friends','Enter to chat, B for emotes. E uses the nearby prompt. Away from prompts, hold E to aim a snowball. You can also hold and drag the snowball button. Release to throw. Open Players to invite, give gifts or manage chat. P takes you to photo mode.']
  ]){el(p,'div',heading,'label');el(p,'p',desc)}
  el(p,'p','Shared fireworks every midnight in Manila. Christmas in '+countdown()+'.')
 }
@@ -1313,8 +1313,14 @@ window.onkeydown=e=>{
   if(!photo){
    if(e.code==='KeyC')toggleStance('crouch')
    if(e.code==='KeyV')toggleStance('crawl')
-   if(e.code==='KeyT')snowballs.begin('key')
-   if(e.code==='KeyE'){if(games.active())games.interact();else{prompt();action?.fn()}}
+   if(e.code==='KeyE'){
+    // Pick one action on keydown. Moving into a prompt while aiming
+    // must never trigger that action on release.
+    prompt()
+    if(games.active()&&!games.canThrow())games.interact()
+    else if(action)action.fn()
+    else snowballs.begin('key')
+   }
    if(e.code==='KeyB')emotes()
    if(e.code==='Enter')chat()
   }
@@ -1326,8 +1332,7 @@ window.onkeydown=e=>{
 }
 window.onkeyup=e=>{
  keys.delete(e.code)
- if(e.code==='KeyT')snowballs.end('key')
- if(e.code==='KeyE')games.release()
+ if(e.code==='KeyE'){snowballs.end('key');games.release()}
 }
 window.onblur=stop
 canvas.onwheel=e=>{

@@ -32,7 +32,7 @@ Follow the two lit boardwalks beside Cabin 5. Walk into Twin Forts for Snowball 
 
 Choose Games or press R. Use a private room at entry for an invite-only match. Copy the room invite in the lobby and choose the same game. Each room has one concurrent lobby per mode. Select Ready up to start a five-second countdown once everyone is ready. Click the timer to check scores or leave. Results last up to a minute. Play again requests a rematch. Remaining players must agree before the next lobby opens. After one minute only players who opted in stay. Spectators can leave without affecting results.
 
-- In Snowball Battle at Twin Forts, hold T and move the mouse, or hold and drag the snowball button. The dotted arc shows the path. Charge for 1.25 seconds for maximum range. Release to throw. Esc, right-click or dragging onto Cancel aborts the shot. Three hits cause a three-second respawn.
+- In Snowball Battle at Twin Forts, hold E and move the mouse, or hold and drag the snowball button. The dotted arc shows the path. Charge for 1.25 seconds for maximum range. Release to throw. Esc, right-click or dragging onto Cancel aborts the shot. Three hits cause a three-second respawn.
 - In Hide and Seek in Christmas Park, the seeker waits 30 seconds. Use E or tap Tag near a visible hider. Found hiders watch the seeker.
 - In Freeze Tag at Aurora Run, taggers freeze runners on contact. Hold E or the rescue prompt near a frozen runner for two seconds to free them.
 
@@ -43,6 +43,8 @@ Enter opens chat. History searches the current session. Match chat stays separat
 Node applies the SQL migrations at startup. Apply drizzle/0002_matches.sql and drizzle/0003_match_chat.sql to D1 before updating an existing Worker. Match messages are retained for reports with their channel and recipient IDs. Joining the park clears messages older than 24 hours and reports older than 30 days. Keep public/bounds.js aligned with the world geometry when changing the park. Run npm run build and npm test before release.
 
 ### Movement and voice
+
+In the park, E uses the nearby interaction prompt. Away from prompts, hold E to aim and release to throw. The snowball button also works near prompts outdoors.
 
 Use E or the door prompt to open or close a cabin door from either side. Walk through the open doorway to enter or leave. Players in the same room share the door state.
 

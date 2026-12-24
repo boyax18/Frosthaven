@@ -42,7 +42,7 @@ export function createGames(ctx){
   el(p,'small','','gameCount').dataset.mode=g.id
   el(p,'p',g.info)
   el(p,'p',g.min+'–20 players · '+g.minutes+' minutes · Starts when everyone is ready.')
-  if(g.id==='battle')el(p,'p','Hold T or the snowball button. Move the mouse or drag to aim. Release to throw. Esc cancels.')
+  if(g.id==='battle')el(p,'p','Hold E or the snowball button. Move the mouse or drag to aim. Release to throw. Esc cancels.')
   const button=btn(p,'Join lobby',()=>send(button.dataset.action,{mode:g.id}),'primary')
   button.id='joinWinter';button.dataset.mode=g.id
   if(g.id!=='hide')btn(p,'Visit '+g.place+' in the park',()=>ctx.visit(g.id),'row')
@@ -225,7 +225,7 @@ export function createGames(ctx){
   follow:()=>watching()?others().get(watched):null,game:()=>match,player:()=>self,origin:()=>saved}
 }
 
-// T, mouse hold and touch drag share one charge. Only release submits a shot.
+// E, mouse hold and touch drag share one charge. Only release submits a shot.
 export function createThrow(ctx){
  const {me,net,toast,games}=ctx
  const button=$('throw'),bar=$('charge'),cancelZone=$('cancelThrow')
