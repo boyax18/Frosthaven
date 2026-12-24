@@ -16,7 +16,7 @@
 <button id="snow" title="Toggle snowfall" aria-label="Snowfall" aria-pressed="true"><svg viewBox="0 0 24 24"><path id="ice" d="M12 12V1m-3 3 3 2.6L15 4"/><use href="#ice" transform="rotate(60 12 12)"/><use href="#ice" transform="rotate(120 12 12)"/><use href="#ice" transform="rotate(180 12 12)"/><use href="#ice" transform="rotate(240 12 12)"/><use href="#ice" transform="rotate(300 12 12)"/></svg></button>
 <button id="full" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M3 9V4q0-1 1-1h5m6 0h5q1 0 1 1v5m0 6v5q0 1-1 1h-5m-6 0H4q-1 0-1-1v-5"/></svg></button>
 <button id="settings" title="Settings (Esc)" aria-label="Settings" data-icon="settings"></button></div></header>
-<button type="button" class="game" id="raceButton" data-icon="trophy" title="Games (R)"><span>Games</span><kbd>R</kbd></button>
+<button type="button" class="game" id="raceButton" data-icon="trophy" title="Toggle games (R)"><span>Games</span><kbd>R</kbd></button>
 <section class="game" id="timing" hidden aria-label="Race display">
  <div class="stats"><div><small id="placeLabel">POSITION</small><b id="place"></b></div><div><small>LAP</small><b id="lap"></b></div><div><small>TIME</small><b id="elapsed"></b></div></div>
  <svg id="mini" viewBox="-33 -21 66 42" role="img" aria-label="Live course map"></svg>
@@ -60,9 +60,9 @@
  <button type="button" id="rotate" data-icon="orbit" title="Turn character 90° or drag to rotate" aria-label="Rotate character"></button>
 </div>
 <div id="toolbox" class="game tools">
-<button data-icon="chat" id="talk" title="Chat (Enter)" aria-label="Chat"><span id="unread" hidden></span></button>
+<button data-icon="chat" id="talk" title="Toggle chat (Enter)" aria-label="Chat"><span id="unread" hidden></span></button>
 <button data-icon="shirt" id="outfit" title="Wardrobe" aria-label="Wardrobe"></button>
-<button data-icon="smile" id="emote" title="Emotes (B)" aria-label="Emotes"></button>
+<button data-icon="smile" id="emote" title="Toggle emotes (B)" aria-label="Emotes"></button>
 <button data-icon="map" id="guide" title="Park guide" aria-label="Park guide"></button>
 <button data-icon="camera" id="photo" title="Photo mode (P)" aria-label="Photo mode"></button>
 </div>
@@ -84,7 +84,7 @@
  <button type="button" id="listen" data-icon="volume" aria-pressed="false"><span>Speaker off</span></button>
 </div>
 <div id="voiceAudience"></div>
-<input type="search" id="searchChat" aria-label="Search chat history" placeholder="Search history" hidden><button type="button" id="retryChat" hidden>Restore unsent message</button><div id="chatLog" role="log"></div><button type="button" hidden id="latest">Latest ↓</button><div class="line"><input id="say" aria-label="Chat message" placeholder="Say something to the park…" maxlength="126" autocomplete="off" required><button type="submit">Send</button></div></form>
+<input type="search" id="searchChat" aria-label="Search chat history" placeholder="Search history" hidden><button type="button" id="retryChat" hidden>Restore unsent message</button><div id="chatLog" role="log"></div><button type="button" hidden id="latest">Latest ↓</button><div class="line"><input id="say" title="Enter sends and closes chat. Press Enter with no message to close." aria-label="Chat message" placeholder="Say something to the park…" maxlength="126" autocomplete="off" required><button type="submit">Send</button></div></form>
 <div id="photoTools" hidden><button id="snap" class="primary" data-icon="camera">Save photo</button><button id="endphoto">Done</button></div>
 <footer class="game">
 <div id="directions"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Walk</span><i></i><span><kbd>Shift</kbd> Run</span><i></i><span><kbd>C</kbd> Duck</span><i></i><span><kbd>V</kbd> Crawl</span><i></i><span><kbd>Space</kbd> Jump</span><i></i><span><kbd>E</kbd> Interact</span><i></i><span><kbd>Q</kbd> Throw</span></div>

@@ -276,7 +276,16 @@ function stop(){
  me.move=0;vx=vz=0;keys.clear();pulse.clear();walkX=walkY=0;drag=null;padID=null;$('stick').style.transform=''
 }
 function unlock(){if(document.pointerLockElement)document.exitPointerLock();stop()}
+const gamePanels=['games','gameInfo','match','races','standings']
+let interactionPanel=false
+function togglePanel(ids,open){
+ return ()=>ids.includes(panel)?close():open()
+}
 function close(){
+ interactionPanel=false
+ // Hand keyboard control back immediately, even before the next frame
+ // removes the hidden panel's input or button from the focus order.
+ if(playingPark&&(panel||!$('chatbox').hidden))canvas.focus({preventScroll:true})
  if(panel==='dress'){turntable=0;frameFace(false);if(playingPark)setPreview(0);if(savedView)[yaw,pitch,lens,targetYaw,targetPitch]=savedView}
  $('dialog').classList.remove('giftDialog')
  panel='';$('dialog').hidden=true;body.classList.remove('dressing');$('chatbox').hidden=true;body.classList.remove('typing');$('say').blur()
@@ -445,7 +454,7 @@ function options(){
  if(!games.active())btn(p,'Controls & activities',guide,'row')
  el(p,'p','Your nickname and messages are visible to others in this room. Avoid sharing personal information.')
 }
-$('settings').onclick=options
+$('settings').onclick=togglePanel(['settings'],options)
 function people(){
  const game=games.game()
  const players=game?game.members.filter(q=>!q.watch):[me,...others.values()]
@@ -556,7 +565,7 @@ function chat(expanded=false){
  $('expandChat').textContent=expanded===true?'Recent':'History'
  paintChat(true);$(expanded===true?'searchChat':'say').focus()
 }
-$('talk').onclick=()=>chat();$('people').onclick=people;$('cancel').onclick=close
+$('talk').onclick=()=>chat();$('people').onclick=togglePanel(['people'],people);$('cancel').onclick=close
 $('scope').onclick=()=>{
  drafts[+teamChat]=$('say').value;teamChat=!teamChat;$('say').value=drafts[+teamChat];chat()
 }
@@ -564,21 +573,24 @@ $('expandChat').onclick=()=>chat($('searchChat').hidden)
 $('searchChat').oninput=()=>paintChat(true)
 $('latest').onclick=()=>paintChat(true)
 $('chatLog').onscroll=()=>{const l=$('chatLog');$('latest').hidden=l.scrollTop+l.clientHeight>=l.scrollHeight-18}
-$('chatbox').onsubmit=e=>{
- e.preventDefault();const text=$('say').value.trim()
+$('chatbox').onsubmit=e=>{e.preventDefault();sendChat()}
+function sendChat(dismiss=false){
+ const text=$('say').value.trim()
  if(!text||pendingChat||Date.now()<sendAt)return
  const draftId=++draftSerial
  if(games.active()?games.send('chat',{text,team:teamChat,draftId}):emit('chat',text,{draftId})){
   pendingChat={id:draftId,text,channel:+teamChat}
   drafts[+teamChat]='';chatControls()
-  $('say').value='';$('searchChat').value='';paintChat(true);$('say').focus()
+  $('say').value='';$('searchChat').value=''
+  if(dismiss)close()
+  else {paintChat(true);$('say').focus()}
  }else if(games.active())toast('Please wait. Your draft is saved.')
 }
 function emotes(){
  let p=dialog('emotes','Emotes')
  ;['Wave','Dance','Clap','Laugh','Bow'].forEach((v,i)=>btn(p,v,()=>{if(me.crawl)setStance();me.emote=i+1;emoteEnd=performance.now()+3800;me.a=angle(-yaw);close();net.poke()},'row'))
 }
-$('emote').onclick=emotes
+$('emote').onclick=togglePanel(['emotes'],emotes)
 function travel(x,z,face,elevation=.02){
  if(games.active())return
  stand();close();stop();setStance()
@@ -606,11 +618,11 @@ function guide(){
  ['Treasure hunt',found.size+' / 5 violet presents found. Look along paths and near the forest.'],
  ['Voice chat','Open Chat to turn your mic and speakers on or off separately. Voice is shared with everyone listening in the displayed channel, including both teams. A moving wave means someone is speaking.'],
  ['Controls','WASD to walk, Shift to run, C to duck, V to crawl, repeat either to stand, Space to jump. Hold Shift while crouched to sneak faster. Drag to look or click to capture the mouse. Scroll or use + and − for distance. Z switches first and third person. X enters shoulder view and swaps sides.'],
- ['With friends','Enter to chat, B for emotes. E uses the nearby prompt. Hold Q to aim a snowball. You can also hold and drag the snowball button. Release to throw. Open Players to invite, give gifts or manage chat. P takes you to photo mode.']
+ ['With friends','Enter opens chat. Press Enter again to send and close, or to close an empty chat. R toggles Games and B toggles Emotes. E uses the nearby prompt and closes the panel it opens. Hold Q to aim a snowball. You can also hold and drag the snowball button. Release to throw. Open Players to invite, give gifts or manage chat. P takes you to photo mode.']
  ]){el(p,'div',heading,'label');el(p,'p',desc)}
  el(p,'p','Shared fireworks every midnight in Manila. Christmas in '+countdown()+'.')
 }
-$('guide').onclick=guide
+$('guide').onclick=togglePanel(['guide'],guide)
 function countdown(){
  let now=Date.now()+8*3600000,yr=new Date(now).getUTCFullYear(),day=Date.UTC(yr,11,25)
  if(day<=now)day=Date.UTC(yr+1,11,25)
@@ -808,8 +820,8 @@ const snowballs=createThrow({me,games,net:()=>net,others:()=>others,blocks:()=>w
  yaw:()=>angle(targetYaw),look,emit,toast,refresh:()=>dirty=true,
  animateThrow:a=>{me.a=angle(PI-a);me.emote=6;emoteEnd=performance.now()+440;dirty=true}
 })
-$('raceButton').onclick=()=>games.menu()
-$('matchMenu').onclick=()=>games.showMatch()
+$('raceButton').onclick=togglePanel(gamePanels,games.menu)
+$('matchMenu').onclick=togglePanel(['match'],games.showMatch)
 let giftQR=null
 function showGift(){
  if(games.active()||!giftQR||panel||!playingPark||me.zone||photo||race.active())return
@@ -1295,7 +1307,7 @@ document.onfullscreenchange=()=>{
 }
 
 window.onkeydown=e=>{
- if(e.ctrlKey||e.altKey||e.metaKey)return
+ if(e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.keyCode===229)return
  if(race.active()){
   if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowRight','ArrowDown','ShiftLeft','ShiftRight'].includes(e.code)){
    e.preventDefault();keys.add(e.code)
@@ -1311,6 +1323,7 @@ window.onkeydown=e=>{
   return
  }
  if(e.key==='Escape'){
+  if(e.repeat)return
   if(snowballs.charging()){snowballs.cancel();return}
   if(games.active()&&!panel&&$('chatbox').hidden){games.showMatch();return}
   if(panel||!$('chatbox').hidden)close()
@@ -1318,10 +1331,28 @@ window.onkeydown=e=>{
   else if(!locked)options()
   return
  }
+ if(!$('chatbox').hidden){
+  // Keep native keyboard activation for buttons, and never send a draft
+  // from the history search field or from a held Enter key.
+  if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){
+   e.preventDefault()
+   if(e.repeat)return
+   if(e.target===$('say')&&$('say').value.trim())sendChat(true)
+   else close()
+  }
+  return
+ }
+ if(e.target.matches('input,textarea,select')||e.target.isContentEditable)return
+ if(panel){
+  const dismiss=e.code==='KeyR'&&gamePanels.includes(panel)||
+   e.code==='KeyB'&&panel==='emotes'||e.code==='KeyE'&&interactionPanel
+  if(dismiss&&!e.repeat){e.preventDefault();close()}
+  return
+ }
+ if(!playingPark)return
  if(games.active()&&['KeyP','KeyM','KeyB','Home'].includes(e.code))return
- if(e.target.tagName==='INPUT'||!$('chatbox').hidden||panel||!playingPark)return
  if(e.key==='Enter'&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))return
- if(['Space','Enter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()
+ if(['Space','Enter','NumpadEnter','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()
  if(!e.repeat){
   if(e.code==='KeyR'&&!photo)games.menu()
   if(e.code==='KeyP')photoMode()
@@ -1338,10 +1369,13 @@ window.onkeydown=e=>{
    if(e.code==='KeyQ')snowballs.begin('key')
    if(e.code==='KeyE'){
     if(games.active())games.interact()
-    else {prompt();action?.fn()}
+    else {
+     prompt();action?.fn()
+     interactionPanel=!!panel
+    }
    }
    if(e.code==='KeyB')emotes()
-   if(e.code==='Enter')chat()
+   if(e.key==='Enter')chat()
   }
   if(e.code==='Space')jump()
  }
