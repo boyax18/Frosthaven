@@ -473,3 +473,7 @@ body:has(#dialog:not([hidden])) #lobbyTools,.typing #lobbyTools{display:none}
  #chatbox .line{flex-shrink:0}
  #chatLog{min-height:36px}
 }
+.trail{position:absolute;transform:translate(-50%,-100%);text-align:center;color:#ffe4a2;background:#09233dea;padding:6px 11px;border-radius:12px;border:1px solid #ffe2a680;box-shadow:0 4px 14px #00112b52;font-weight:bold;font-size:.83rem;white-space:nowrap}
+.trail.freeze{color:#97fff4;border-color:#97fff480}
+.trail small{font:500 .68rem Arial;letter-spacing:0;color:white;margin:3px 0 0}
+.typing .trail,body:has(#dialog:not([hidden])) .trail{display:none}

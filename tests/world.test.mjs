@@ -1,3 +1,4 @@
+import {surfaceAt,southPath,courts,grounds} from '../public/winter.js'
 import {updatePose,onRink} from '../public/motion.js'
 import {readFileSync} from 'node:fs'
 import test from 'node:test'
@@ -7,7 +8,7 @@ global.document={createElement:()=>({getContext:()=>new Proxy({createImageData:(
 let world=build()
 const src=readFileSync('public/park.js','utf8')
 let me={zone:0}
-const clearAt=Function('world','me','cabinObstacles','let {sin,cos,hypot,abs}=Math;return '+src.slice(src.indexOf('function clearAt'),src.indexOf('let vx=')))(world,me,cabinObstacles)
+const clearAt=Function('world','me','cabinObstacles','surfaceAt','southPath','let {sin,cos,hypot,abs}=Math;'+src.slice(src.indexOf('function groundAt'),src.indexOf('let vx='))+';return clearAt')(world,me,cabinObstacles,surfaceAt,southPath)
 test('all doors, chairs, presents, stalls and spawn points are reachable',()=>{
  const reachable=new Set([120000]),todo=[[0,120]]
  while(todo.length){
@@ -53,13 +54,13 @@ test('static and dynamic meshes are finite for walking, seated and jumping guest
 test('walk, run and jump while leaving footprints on the path',()=>{
  const p={x:0,y:0,z:12,zone:0,move:0,a:Math.PI}
  const keys=new Set(['KeyW'])
- const simulate=Function('me','keys','clearAt','updatePose','onRink',`
+ const simulate=Function('me','keys','clearAt','updatePose','onRink','groundAt',`
  const {sin,cos,hypot,abs,max,min}=Math,net={poke(){}},pulse=new Set()
- let walkX=0,walkY=0,sprint=false,boost=0,yaw=0,jumpV=0,dirty=false
+ const crossing=()=>false;let walkX=0,walkY=0,sprint=false,boost=0,yaw=0,jumpV=0,dirty=false
  ${src.slice(src.indexOf('let vx='),src.indexOf('function cameraPosition'))}
  updatePose(me,0)
  return (t,launch=0)=>{if(launch)jumpV=launch; walk(.08,t);updatePose(me,.08,steps,t);return steps.length}
- `)(p,keys,clearAt,updatePose,onRink)
+ `)(p,keys,clearAt,updatePose,onRink,(x,z)=>surfaceAt(x,z,world.obstacles))
  assert.equal(simulate(300),1)
  assert.equal(p.move,1)
  const distance=12-p.z
@@ -208,5 +209,66 @@ test('crowd models retain faces, textured clothing and shoes at a smaller triang
   const ids=new Set()
   for(let k=8;k<far.length;k+=9)ids.add(far[k])
   for(const id of [28+i,20,21,19,22])assert.ok(ids.has(id))
+ }
+})
+
+test('both southern walks connect the park to real courts and their common collision map',()=>{
+ for(const c of courts){
+  for(let z=20;z<=46;z+=.125)assert.ok(clearAt(c.side*5.4,z),c.mode+' path '+z)
+  for(let x=5.4;x<10;x+=.125)assert.ok(clearAt(x*c.side,46),c.mode+' gate '+x)
+  for(const [u,v] of grounds[c.mode].obstacles)assert.ok(!clearAt(c.x+u,c.z+v))
+  const live=liveMesh([],{match:c.mode,balls:[],found:new Set(),steps:[],build:0},.1)
+  assert.equal(live.court,c)
+ }
+ assert.ok(!clearAt(0,41))
+})
+test('jumping onto a low crate, walking on it, jumping again and falling off at different frame rates',()=>{
+ for(const hz of [12,30,60]){
+  const p={x:0,z:7.35,y:0,move:0,a:Math.PI,zone:0,floor:0}
+  const keys=new Set(['KeyW']),floor=(x,z)=>surfaceAt(x,z,grounds.battle.obstacles)
+  const sim=Function('me','keys','groundAt','onRink',`
+   const {sin,cos,hypot,abs,max,min}=Math,net={poke(){}},pulse=new Set(),crossing=()=>false
+   const clearAt=(x,z)=>groundAt(x,z)<=me.y+.001
+   let walkX=0,walkY=0,sprint=false,boost=0,yaw=0,jumpV=0,dirty=false
+   ${src.slice(src.indexOf('let vx='),src.indexOf('function cameraPosition'))}
+   return (dt,launch=false)=>{if(launch){jumpV=5.72;me.y+=.01}walk(dt,100)}
+  `)(p,keys,floor,onRink)
+  for(let i=0;i<hz;i++)sim(1/hz)
+  assert.ok(p.z>=6.175)
+  for(let i=0;i<hz;i++){if(i>=Math.ceil(hz*.41))keys.clear();sim(1/hz,!i)}
+  assert.ok(p.y>.88&&p.y===p.floor,JSON.stringify(p))
+  keys.add('KeyD');sim(1/hz);keys.clear();assert.ok(p.x>0)
+  for(let i=0;i<hz;i++)sim(1/hz,!i)
+  assert.equal(p.y,p.floor)
+  keys.add('KeyS')
+  for(let i=0;i<hz;i++)sim(1/hz)
+  assert.equal(p.floor,0);assert.equal(p.y,0)
+ }
+})
+
+test('all eight cabins admit walking through open doors only, in both directions',()=>{
+ for(const d of world.doors){
+  const pos={zone:0,y:0,x:d.x,z:d.z},home={open:false,swing:0}
+  const cross=Function('me','world','homes','vx','vz',`
+   const {abs,sin,cos}=Math,race={active:()=>false},jumpV=0
+   function portal(d,enter){me.zone=enter?d.id:0}
+   ${src.slice(src.indexOf('function crossing()'),src.indexOf('function portal('))}
+   return crossing
+  `)(pos,world,Object.fromEntries(world.doors.map(q=>[q.id,q===d?home:{open:false}])),-Math.sin(d.a),-Math.cos(d.a))
+  for(let i=0;i<=16;i++){
+   pos.x=d.x-i*.1*Math.sin(d.a);pos.z=d.z-i*.1*Math.cos(d.a)
+   assert.ok(clearAt(pos.x,pos.z),'door '+d.id+' at '+i)
+   assert.equal(cross(),false)
+  }
+  home.open=true;home.swing=1
+  assert.ok(cross());assert.equal(pos.zone,d.id)
+  const exit=Function('me','world','homes',`
+   const {abs}=Math,race={active:()=>false},jumpV=0,vz=3.6
+   function portal(d,enter){me.zone=enter?d.id:0}
+   ${src.slice(src.indexOf('function crossing()'),src.indexOf('function portal('))}
+   return crossing
+  `)(pos,world,{[d.id]:home})
+  pos.x=0;pos.z=2.9;home.open=false;assert.equal(exit(),false)
+  home.open=true;assert.ok(exit());assert.equal(pos.zone,0)
  }
 })

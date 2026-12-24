@@ -1,5 +1,5 @@
-function guest([id,name,zone,x,y,z,a,move,emote,seat,code,seen,low]){
- return {id,name,zone,x,y,z,a,move,emote,seat,crouch:low===1,outfit:Array.from(code,Number),seen}
+function guest([id,name,zone,x,y,z,a,move,emote,seat,code,seen,low,floor=0]){
+ return {id,name,zone,x,y,z,a,move,emote,seat,floor,crouch:low===1,outfit:Array.from(code,Number),seen}
 }
 export class ParkSession {
  constructor({room,state,onEvent,onStatus,onPlayers,onPose,onBusy,onError,onRenew,raceInput,onRace,gameInput,onGame,onSent,voice}){
@@ -130,7 +130,7 @@ export class ParkSession {
    }
    if(d.events.length)this.last=d.events.at(-1).seq
    if(this.ids.size>480)this.ids=new Set([...this.ids].slice(-220))
-   const active=guests.some(g=>g.move||g.emote||g.y)
+   const active=guests.some(g=>g.move||g.emote||g.y>g.floor)
    const crowded=guests.length>24
    const cadence=this.live?(crowded?165:125):(crowded?270:185)
    const interval=d.match?(d.match.phase==='lobby'&&!active||d.match.phase==='results'?400:cadence):skate||d.heat?.start&&!d.heat.until?cadence:d.heat?.lock?320:guests.length===1?900:active?cadence:450

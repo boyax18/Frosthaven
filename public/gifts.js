@@ -58,7 +58,7 @@ export function giftStand({local,box,beam,sphere,quad,glow,pool,shade,obstacles}
   for(let i=0;i<14;i++)beam(loop(i*PI/7),loop((i+1)*PI/7),.035,gold,6)
  }
  sphere(f(0,.725,.42),.078,gold,8,true)
- obstacles.push([x,z,halfWidth,.16,a,true],[present.x,present.z,.45,.38,a])
+ obstacles.push([x,z,halfWidth,.16,a,true],[present.x,present.z,.45,.38,a,.69,'gift'])
  pool(present.x,present.z,2.3,.54);shade(present.x,present.z,.78,.65)
 }
 

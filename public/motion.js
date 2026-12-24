@@ -9,13 +9,13 @@ const blend=(a,b,rate,dt)=>{
  const r=mix(a,b,1-exp(-rate*dt))
  return abs(r-b)<.002?b:r
 }
-export const onRink=p=>!p.zone&&!p.playground&&(racingIce(p.x,p.z)||(p.x/4.8)**2+((p.z+15)/3.76)**2<.99)
+export const onRink=p=>!p.floor&&!p.zone&&!p.playground&&(racingIce(p.x,p.z)||(p.x/4.8)**2+((p.z+15)/3.76)**2<.99)
 export function updatePose(p,dt,prints=null,ms=0){
  const old=p.motion
  const dx=p.x-(old?.x??p.x),dz=p.z-(old?.z??p.z)
  const distance=hypot(dx,dz)
  const teleport=!old||p.zone!==old.zone||distance>max(1.8,dt*14)||abs(old.y-p.y)>1.45
- const seated=!!p.seat,air=p.y>.005,ice=onRink(p)
+ const seated=!!p.seat,air=p.y>(p.floor||0)+.005,ice=onRink(p)
  const q=teleport?{cycle:0,weight:0,run:0,angle:p.a,bank:0,land:0,rise:0,tuck:0,ice:+ice,fold:+seated,gesture:0,gain:0,age:0,foot:0,travel:0}:old
  const changeSeat=!teleport&&seated!==q.seated
  const ground=!seated&&!air
@@ -33,9 +33,9 @@ export function updatePose(p,dt,prints=null,ms=0){
  q.run=blend(q.run,running?1:0,11,dt)
  q.ice=blend(q.ice,ice?1:0,11,dt)
  q.fold=blend(q.fold,seated?1:0,seated?10:16,dt)
- if(!teleport&&q.y>.005&&!air)q.land=1
+ if(!teleport&&q.air&&!air)q.land=1
  else q.land=blend(q.land,0,14,dt)
- q.tuck=blend(q.tuck,air?clamp(p.y*2.5+.22):0,20,dt)
+ q.tuck=blend(q.tuck,air?clamp((p.y-(p.floor||0))*2.5+.22):0,20,dt)
  q.rise=blend(q.rise,air?((p.y>=(q.y??0))?1:-1):0,14,dt)
  if(speed>.025){
   const length=mix(mix(.84,1.47,q.run),2.68,q.ice)*(1-.23*q.duck)
@@ -43,7 +43,7 @@ export function updatePose(p,dt,prints=null,ms=0){
   q.cycle+=min(distance,dt*(running?10:5))/(2*length)
   // A foot changes from swing to stance once per half-cycle.
   const next=Math.floor(q.cycle*2),prev=Math.floor(before*2)
-  if(prints&&!ice&&!p.zone&&(next>prev||!q.foot)){
+  if(prints&&!p.floor&&!ice&&!p.zone&&(next>prev||!q.foot)){
    q.foot=next%2?-1:1
    const toe=(q.foot*.121),ahead=mix(.305,.36,q.run)
    prints.push({x:p.x+toe*cos(p.a)+ahead*sin(p.a),z:p.z-toe*sin(p.a)+ahead*cos(p.a),a:p.a,at:ms})
@@ -56,7 +56,7 @@ export function updatePose(p,dt,prints=null,ms=0){
  q.age+=dt
  q.gain=blend(q.gain,em?1:0,em===6?32:15,dt)
  if(!em&&!q.gain)q.gesture=0
- Object.assign(q,{x:p.x,y:p.y,z:p.z,zone:p.zone,seated})
+ Object.assign(q,{x:p.x,y:p.y,z:p.z,zone:p.zone,seated,air})
  p.motion=q
  return !!(q.weight||q.gain||q.tuck||q.land||abs(turn)>.004||q.duck!==duck||q.fold!==+seated||q.ice!==+ice)
 }
@@ -145,7 +145,7 @@ export function receivePose(old,p,now){
   g.vx=dx*speed;g.vz=dz*speed;g.arrived=now
  }
  g.target=p
- Object.assign(g,{name:p.name,crouch:p.crouch,outfit:p.outfit,move:p.move,seat:p.seat,emote:p.emote})
+ Object.assign(g,{name:p.name,floor:p.floor,crouch:p.crouch,outfit:p.outfit,move:p.move,seat:p.seat,emote:p.emote})
  return g
 }
 export function advancePose(g,dt,now){

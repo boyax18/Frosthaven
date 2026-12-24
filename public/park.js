@@ -1,5 +1,5 @@
 import {createGames,createThrow} from './games.js'
-import {launchBall,fieldClear,grounds} from './winter.js'
+import {launchBall,fieldClear,grounds,surfaceAt,courts,southPath} from './winter.js'
 import {defaults as presets,restored,faceNames,stature} from './identity.js'
 import {createRacing} from './racing.js'
 import {scoreboard} from './arena.js'
@@ -154,10 +154,10 @@ function switchCharacter(outfit,id){
 }
 const me={name:'',id:'',x:0,y:0,z:12.85,a:PI,move:0,emote:0,zone:0,seat:null,outfit:restored(read('outfit',null))}
 let others=new Map(),notes=[],wishes=[],gifts=read('gifts',[]),muted=new Set(),blocked=new Set(),talking=new Map(),found=new Set(read('found',[])),buildCount=0
-let homes=Array.from({length:9},(_,id)=>({style:id%4,on:true})),recent='',seatOrigin=null,emoteEnd=0,boost=0,action=null,edit=false,selectedPlayer='',lastEvent=0,treeUntil=0,fireworks=[],lastSec=-1
+let homes=Array.from({length:9},(_,id)=>({style:id%4,on:true,open:false,swing:0,seq:0})),recent='',seatOrigin=null,emoteEnd=0,boost=0,action=null,edit=false,selectedPlayer='',lastEvent=0,treeUntil=0,fireworks=[],lastSec=-1
 let noticeTimer
 function toast(s){$('notice').textContent=s;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').textContent='',3100)}
-function state(){if(games.active()&&games.origin())return games.origin().pose;let {x,y,z,a,move,seat,emote,zone,outfit,crouch}=me;return race.snapshot({x,y,z,a,move,seat,emote,zone,outfit,crouch})}
+function state(){if(games.active()&&games.origin())return games.origin().pose;let {x,y,z,a,move,seat,emote,zone,outfit,crouch,floor}=me;return race.snapshot({x,y,z,a,move,seat,emote,zone,outfit,crouch,floor})}
 // Blocked players remain anonymous physical participants in a match.
 function guestPose(p){
  if(games.active()){
@@ -166,7 +166,7 @@ function guestPose(p){
  }
  const old=others.get(p.id),prev=old?.target
  const q=receivePose(old,p,performance.now())
- if(old!==q||prev.crouch!==p.crouch||prev.name!==p.name||prev.x!==p.x||prev.z!==p.z||prev.y!==p.y||prev.a!==p.a||prev.move!==p.move||prev.emote!==p.emote||p.outfit.some((n,i)=>n!==prev.outfit[i]))dirty=true
+ if(old!==q||prev.floor!==p.floor||prev.crouch!==p.crouch||prev.name!==p.name||prev.x!==p.x||prev.z!==p.z||prev.y!==p.y||prev.a!==p.a||prev.move!==p.move||prev.emote!==p.emote||p.outfit.some((n,i)=>n!==prev.outfit[i]))dirty=true
  return q
 }
 function streamedPose(p){
@@ -185,6 +185,11 @@ function guests(list){
 }
 function event(e){
  let {who,nickname,kind,content,stamp}=e
+ if(kind==='door'){
+  const [id,open]=JSON.parse(content),home=homes[id]
+  if(home&&e.seq>home.seq){home.seq=e.seq;home.open=open;dirty=true}
+  return
+ }
  if(blocked.has(who)||muted.has(who)&&['chat','wish'].includes(kind))return
  let age=(net.now()-stamp)/1000
  if(games.active()&&['chat','ball','gift'].includes(kind))return
@@ -574,13 +579,14 @@ $('emote').onclick=emotes
 function travel(x,z,face,elevation=.02){
  if(games.active())return
  stand();close();stop();setCrouch(false)
- Object.assign(me,{x,z,zone:0,a:angle(PI-face),seat:null,y:0,move:0,emote:0})
+ Object.assign(me,{x,z,zone:0,a:angle(PI-face),seat:null,y:0,floor:0,move:0,emote:0})
  aim(face,elevation);lens=1;vx=vz=jumpV=0;dirty=true;net.poke()
 }
 function guide(){
  if(games.active())return
  const p=dialog('guide','Explore Everglow')
  if(playingPark){
+  for(const c of courts)btn(p,c.title+' · '+c.place,()=>visitCourt(c.mode),'row')
   btn(p,'Ice Race · Winter Circuit',race.open,'primary')
   el(p,'div','Jump to a landmark','label')
   let bar=el(p,'div','','opts')
@@ -588,7 +594,9 @@ function guide(){
  }
  for(let [heading,desc] of [
  ['Town square','Approach the tree to hang a wish or start a shared light show. Use E or tap the prompt.'],
- ['Cabins & benches','Walk to a front door to enter. Sit by the fire, switch the lights or change the cabin colors.'],
+ ['Cabins & benches','Press E or tap Open door, then walk through. Use the same control to close it from either side. Sit by the fire, switch the lights or change the cabin colors.'],
+ ['South boardwalks','Follow the lit paths beside Cabin 5 to Twin Forts and Aurora Run. Walk through a gate to look around, or use the game prompt to join.'],
+ ['Jumping','Jump toward low, flat surfaces like benches, tables or crates. Release movement to land, then walk or jump again.'],
  ['Ice Race','Take the boardwalk beyond the frozen pond or open Games to register for a three-lap race.'],
  ['Frozen pond','Head straight past the tree from the entrance. Step onto the ice to glide.'],
  ['Market','Take the left path for hot cocoa and festive outfits. Look for a snowman to build near the tree.'],
@@ -632,7 +640,7 @@ $('snap').onclick=()=>{
 function home(slot=0){
  if(games.active())return
  setCrouch(false)
- Object.assign(me,{x:[0,1.16,-1.16,2.32,-2.32][slot%5],z:10.86+Math.floor(slot/5)*1.045,y:0,move:0,a:PI,zone:0,seat:null,emote:0})
+ Object.assign(me,{x:[0,1.16,-1.16,2.32,-2.32][slot%5],z:10.86+Math.floor(slot/5)*1.045,y:0,floor:0,move:0,a:PI,zone:0,seat:null,emote:0})
  aim(0,.16);lens=1;jumpV=0;dirty=true;stop();net?.poke()
 }
 function aim(a,b){yaw=targetYaw=a;pitch=targetPitch=b;boom=null}
@@ -664,7 +672,7 @@ function setCrouch(value){
  dirty=true
 }
 function toggleCrouch(){
- if(!games.free()||race.active()||me.y||jumpV||panel||!$('chatbox').hidden)return
+ if(!games.free()||race.active()||me.y>(me.floor||0)+.001||jumpV||panel||!$('chatbox').hidden)return
  if(me.seat)stand()
  setCrouch(!me.crouch);me.emote=0;net.poke()
 }
@@ -673,19 +681,42 @@ function jump(){
  if(!games.free())return
  if(race.active()){race.jump();return}
  if(me.seat){stand();return}
- if(me.y<.001&&!jumpV){setCrouch(false);jumpV=5.72;me.emote=0;me.y=.01;dirty=true;net.poke()}
+ if(me.y<=(me.floor||0)+.001&&!jumpV){setCrouch(false);jumpV=5.72;me.emote=0;me.y+=.01;dirty=true;net.poke()}
+}
+let doorAt=0
+function toggleDoor(d){
+ if(performance.now()<doorAt)return
+ const open=!homes[d.id].open
+ if(net.send({kind:'door',cabin:d.id,open}))doorAt=performance.now()+380
+ else toast('Wait for the previous action.')
+}
+function doorLabel(d){return (homes[d.id].open?'Close door':'Open door')+' · Cabin '+d.id}
+function crossing(){
+ if(me.inField||me.seat||me.y>.05||jumpV||race.active())return false
+ if(me.zone){
+  const h=homes[me.zone]
+  if(h.open&&h.swing>.8&&abs(me.x)<.56&&me.z>=2.82&&vz>.1){portal(world.doors[me.zone-1],false);return true}
+ }else for(const d of world.doors){
+  const h=homes[d.id]
+  if(!h.open||h.swing<.8)continue
+  const sx=sin(d.a),cz=cos(d.a),dx=me.x-d.x,dz=me.z-d.z
+  if(abs(dx*cz-dz*sx)<.58&&dx*sx+dz*cz<=-1.48&&dx*sx+dz*cz>=-1.91&&vx*sx+vz*cz<-.1){
+   portal(d,true);return true
+  }
+ }
+ return false
 }
 function portal(d,enter){
- stand();me.emote=0;me.y=0;jumpV=0
- if(enter){me.zone=d.id;me.x=0;me.z=1.85;me.a=PI;aim(0,-.11);toast('Pine cabin '+d.id+' · Approach a seat or the fire.')}
- else{me.zone=0;me.x=d.x;me.z=d.z;aim(PI-d.a,.025);me.a=d.a;toast('Back outside')}
+ stand();setCrouch(false);me.emote=0;me.y=0;me.floor=0;jumpV=0
+ if(enter){me.zone=d.id;me.x=0;me.z=1.95;me.a=PI;aim(0,-.11);toast('Pine cabin '+d.id+' · Approach a seat or the fire.')}
+ else{me.zone=0;me.x=d.x;me.z=d.z;me.a=d.a;aim(PI-d.a,.025);me.a=d.a;toast('Back outside')}
  dirty=true;stop();net.poke()
 }
 const race=createRacing({me,net:()=>net,names:()=>others,panel:()=>panel,dialog,btn,toast,travel,stop,read,save,invite:people,
  sign:(...args)=>{scoreboard(world.board,...args);engine.updateBoard(world.board);dirty=true},
  prepare:()=>{
   if(photo)photoMode()
-  close();unlock();stand();setCrouch(false);me.zone=0;me.emote=0;boost=0;jumpV=0;sprint=false;me.y=0
+  close();unlock();stand();setCrouch(false);me.zone=0;me.emote=0;boost=0;jumpV=0;sprint=false;me.y=0;me.floor=0
   $('sprint').setAttribute('aria-pressed',false)
   clearTimeout(noticeTimer);$('notice').textContent='';dirty=true
  },
@@ -719,7 +750,12 @@ async function inviteRoom(){
  try{await navigator.clipboard.writeText(location.href);toast('Room link copied · Choose the same game after joining.')}
  catch{if(!panel)games.showMatch();const f=el($('content'),'input');f.value=location.href;f.readOnly=true;f.select()}
 }
-const games=createGames({me,net:()=>net,others:()=>others,race,panel:()=>panel,dialog,el,btn,toast,close,stop,
+function visitCourt(mode){
+ const c=courts.find(c=>c.mode===mode)
+ travel(c.side*5.5,c.z,c.side*PI/2,-.08)
+ toast(c.place+' · Walk in or join a match')
+}
+const games=createGames({visit:visitCourt,me,net:()=>net,others:()=>others,race,panel:()=>panel,dialog,el,btn,toast,close,stop,
  preview:winterPreview,invite:inviteRoom,refresh:()=>dirty=true,
  mask(match){
   if(!blocked.size)return
@@ -734,13 +770,13 @@ const games=createGames({me,net:()=>net,others:()=>others,race,panel:()=>panel,d
   close();unlock();stand();setCrouch(false);snowballs.clear()
   const saved={pose:state(),view:[yaw,pitch,third,shoulder,lens],notes}
   notes=[];resetChat();steps=[];boost=jumpV=0;sprint=false;$('sprint').setAttribute('aria-pressed',false)
-  Object.assign(me,{zone:0,seat:null,y:0,emote:0,move:0,inField:true,playground:mode!=='hide'})
+  Object.assign(me,{zone:0,seat:null,y:0,floor:0,emote:0,move:0,inField:true,playground:mode!=='hide'})
   third=true;shoulder=0;lens=1;updateMode()
   return saved
  },
  restore(saved){
   close();unlock();snowballs.clear();others.clear();steps=[];jumpV=0
-  setCrouch(false);Object.assign(me,saved.pose,{inField:false,playground:false,motion:null,move:0,y:0,emote:0})
+  setCrouch(false);Object.assign(me,saved.pose,{inField:false,playground:false,motion:null,move:0,y:saved.pose.floor||0,emote:0})
   const [a,b,c,d,e]=saved.view
   third=c;shoulder=d;lens=e;aim(a,b);updateMode()
   resetChat();notes=saved.notes
@@ -748,7 +784,7 @@ const games=createGames({me,net:()=>net,others:()=>others,race,panel:()=>panel,d
  },
  place(pos,spawn){
   setCrouch(!!pos.crouch)
-  Object.assign(me,{x:pos.x,y:pos.y,z:pos.z,a:pos.a,move:0,motion:null})
+  Object.assign(me,{x:pos.x,y:pos.y,floor:pos.floor||0,z:pos.z,a:pos.a,move:0,motion:null})
   if(spawn){aim(angle(PI-pos.a),-.08);stop()}
   jumpV=0;dirty=true
  },
@@ -798,7 +834,8 @@ function prompt(){
   }
   if(me.zone){
    const cabin=homes[me.zone]
-   near(0,3.17,1.33,'Open door & exit',()=>portal(world.doors[me.zone-1],false))
+   const d=world.doors[me.zone-1]
+   near(0,3.17,1.66,doorLabel(d),()=>toggleDoor(d))
    near(0,-2.19,2,'Decorate cabin',()=>{
     let p=dialog('decor','Cabin decor');el(p,'p','Choose a color theme for everyone in this cabin.')
     ;['Cranberry','Evergreen','Mulberry','Gingerbread'].forEach((n,i)=>btn(p,n,()=>{if(emit('decor','',{choice:i}))close()},'row'))
@@ -809,7 +846,11 @@ function prompt(){
    if(giftQR&&!photo)near(present.x,present.z,2.3,'Enlarge GCash QR',showGift)
    near(-6.4,-34.4,4.8,race.queued()?'Leave race queue':'Race registration',race.queued()?race.unqueue:race.open)
    for(const x of [-6,6])near(x,-19.65,2.2,'Ice Race arena',race.open)
-   for(let d of world.doors)near(d.x,d.z,2.38,'Enter cabin '+d.id,()=>portal(d,true))
+   for(const c of courts){
+    near(c.x,c.z,grounds[c.mode].radius+2.85,c.title,()=>games.details(c.mode))
+    near(c.side*5.4,21.5,1.95,'Visit '+c.place,()=>visitCourt(c.mode))
+   }
+   for(let d of world.doors)near(d.x,d.z,2.38,doorLabel(d),()=>toggleDoor(d))
    for(let p of world.places)near(p.x,p.z,2.35,p.kind==='cocoa'?'Drink hot cocoa':'Browse winter outfits',()=>{if(p.kind==='cocoa'){boost=performance.now()+30000;toast('Warm cocoa · Speed boost for 30 seconds!')}else wardrobe()})
    for(let p of world.hidden)if(!found.has(p.id))near(p.x,p.z,1.57,'Unwrap present',()=>{found.add(p.id);save('found',[...found]);dirty=true;toast(found.size===5?'All five presents found!':found.size+' / 5 presents found');burst()})
    near(-6,-2.78,1.85,buildCount%4===3?'Start another snowman':'Build snowman · '+buildCount%4+'/3',()=>emit('build'))
@@ -826,19 +867,22 @@ $('interact').onpointerdown=e=>{
  e.currentTarget.setPointerCapture(e.pointerId);games.interact()
 }
 $('interact').onlostpointercapture=games.release
+function groundAt(x,z){
+ if(me.inField)return surfaceAt(x,z,grounds[games.game().mode].obstacles)
+ if(!me.zone)for(const d of world.doors){
+  const dx=x-d.x,dz=z-d.z
+  if(abs(dx)>2||abs(dz)>2)continue
+  const s=sin(d.a),c=cos(d.a),front=dx*s+dz*c
+  if(front>=-1.76&&front<=0&&abs(dx*c-dz*s)<.57)return 0
+ }
+ return surfaceAt(x,z,me.zone?cabinObstacles:world.obstacles)
+}
 function clearAt(x,z){
- if(me.inField)return fieldClear(x,z,games.game().mode)
+ if(me.inField)return fieldClear(x,z,games.game().mode,me.y)
  const path=z< -19&&z> -32&&abs(abs(x)-6)<1.24
  const stand=z<= -31&&z>= -36.5&&abs(x)<12.74
- if(me.zone?(abs(x)>3.51||abs(z)>3.01):hypot(x,z)>22.65&&!path&&!stand)return false
- for(let [u,v,r,d,a] of me.zone?cabinObstacles:world.obstacles){
-  let dx=x-u,dz=z-v
-  if(d){
-   let i=abs(dx*cos(a)-dz*sin(a)),j=abs(dx*sin(a)+dz*cos(a))
-   if(i<r+.19&&j<d+.19)return false
-  }else if(dx*dx+dz*dz<(r+.21)**2)return false
- }
- return true
+ if(me.zone?(abs(x)>3.51||abs(z)>3.01):hypot(x,z)>22.65&&!path&&!stand&&!southPath(x,z))return false
+ return groundAt(x,z)<=(me.y||0)+.001
 }
 let vx=0,vz=0,steps=[]
 function walk(dt,t,aiming=false){
@@ -848,11 +892,6 @@ function walk(dt,t,aiming=false){
  let r=k('KeyD')-k('KeyA')+walkX,turn=k('ArrowRight')-k('ArrowLeft')
  let running=k('ShiftLeft')||k('ShiftRight')||sprint;pulse.clear()
  if(turn){targetYaw=angle(targetYaw+dt*turn*1.73);dirty=true}
- if(jumpV||me.y>0){
-  me.y=max(0,me.y+jumpV*dt-8*dt*dt);jumpV=me.y?jumpV-16*dt:0
-  if(me.zone)me.y=min(1.29,me.y)
-  dirty=true
- }
  if(me.seat&&(r||f))stand()
  if(aiming){me.a=angle(PI-targetYaw);me.emote=0}
  let ice=onRink(me)
@@ -861,17 +900,28 @@ function walk(dt,t,aiming=false){
  let push=ice?1-Math.exp(-dt*2.1):1
  vx+=((f*sin(yaw)+r*cos(yaw))*speed-vx)*push
  vz+=((-f*cos(yaw)+r*sin(yaw))*speed-vz)*push
- if(hypot(vx,vz)<.13){
-  if(me.move){me.move=0;dirty=true;net.poke()}
-  return
- }
  const startX=me.x,startZ=me.z
- const slices=Math.ceil(hypot(vx,vz)*dt/.124)||1
+ const moving=hypot(vx,vz)>=.13
+ const slices=max(1,Math.ceil(hypot(vx,vz)*dt/.124),Math.ceil(dt*80))
+ const h=dt/slices
  for(let j=0;j<slices;j++){
-  let x=me.x+vx*dt/slices,z=me.z+vz*dt/slices
-  if(clearAt(x,me.z))me.x=x
-  if(clearAt(me.x,z))me.z=z
+  if(jumpV||me.y>(me.floor||0)){
+   me.y+=jumpV*h-8*h*h;jumpV-=16*h
+   if(me.zone&&me.y>1.29){me.y=1.29;jumpV=0}
+   if(me.y<=(me.floor||0)){me.y=me.floor||0;jumpV=0;net.poke()}
+   dirty=true
+  }
+  if(moving){
+   const x=me.x+vx*h,z=me.z+vz*h
+   if(clearAt(x,me.z))me.x=x
+   if(clearAt(me.x,z))me.z=z
+   if(me.y>0||me.floor){
+    me.floor=groundAt(me.x,me.z)
+    if(me.y<me.floor)me.y=me.floor
+   }
+  }
  }
+ if(moving&&crossing())return
  const dx=me.x-startX,dz=me.z-startZ
  if(hypot(dx,dz)<.0001){
   if(me.move){me.move=0;dirty=true;net.poke()}
@@ -883,6 +933,16 @@ function walk(dt,t,aiming=false){
  if(ice&&t-lastIce>12000){toast('Frozen pond · Glide on the ice');lastIce=t}
 }
 let lastIce=-15000
+// When a wall leaves no room for the follow camera, keep looking ahead.
+// Separate thresholds prevent flicker as the player backs away from a wall.
+function followCamera(player,space,view,dt){
+ const next=orbit(player,space,view,dt,boom)
+ if(!view.first&&next.arm<(boom?.closeView?1.38:1.06)){
+  const eyeView=orbit(player,space,{...view,first:true},dt)
+  next.eye=eyeView.eye;next.angle=eyeView.angle;next.closeView=player.id
+ }
+ return next
+}
 function cameraPosition(t,height){
  const dt=min(.13,max(.001,(t-lastRender)/1000));lastRender=t
  if(showcase()){
@@ -894,7 +954,7 @@ function cameraPosition(t,height){
  }
  const following=games.follow()
  if(following){
-  const boomView=orbit(following,grounds[games.game().mode],{yaw,pitch,distance:dist,side:0,first:false},dt,boom)
+  const boomView=followCamera(following,grounds[games.game().mode],{yaw,pitch,distance:dist,side:0,first:false},dt,boom)
   boom=boomView;cam=boom.eye;shownPitch=boom.angle;return
  }
  const chase=race.camera(third)
@@ -904,7 +964,7 @@ function cameraPosition(t,height){
   return
  }
  const aiming=snowballs.charging()
- boom=orbit(me,games.active()?grounds[games.game().mode]:world,{yaw,pitch:aiming&&third?min(-.17,pitch):pitch,distance:dist,side:aiming&&third?hand:shoulder,first:!third},reduced?1:dt,boom)
+ boom=followCamera(me,games.active()?grounds[games.game().mode]:world,{yaw,pitch:aiming&&third?min(-.17,pitch):pitch,distance:dist,side:aiming&&third?hand:shoulder,first:!third},reduced?1:dt,boom)
  cam=boom.eye;shownPitch=boom.angle
 }
 let lastRenderQuality=false,lastMotion=-Infinity
@@ -950,8 +1010,8 @@ function render(moving,t){
   actors.push({...me,x,y:0,z:cam[2]-d,move:0,seat:null,zone:0,emote:0,a:turntable-Math.atan2(x,d)+(closeUp?0:.087),
    motion:previewPose(action,clock),outfit:dressing?draft:me.outfit})
  }else{
-  if((third||race.podium())&&!race.watching()&&(!games.active()||games.player().visible))actors.push({...me,range:-2})
-  for(let g of others.values())if(!(race.trial()&&g.z<-37)&&g.zone===me.zone&&hypot(g.x-cam[0],g.z-cam[2])>.38){
+  if((third||race.podium())&&boom?.closeView!==me.id&&!race.watching()&&(!games.active()||games.player().visible))actors.push({...me,range:-2})
+  for(let g of others.values())if(!(race.trial()&&g.z<-37)&&g.id!==boom?.closeView&&g.zone===me.zone&&hypot(g.x-cam[0],g.z-cam[2])>.38){
    let dx=g.x-cam[0],dz=cam[2]-g.z,d=dx*sin(yaw)+dz*cos(yaw)
    if(d>-.7&&abs(dx*cos(yaw)-dz*sin(yaw))<max(d,0)*W/F+.92)actors.push({...g,range:hypot(dx,dz)})
   }
@@ -985,7 +1045,7 @@ function render(moving,t){
   defocused=engine.gpu?null:skyCtx.getImageData(0,0,W,H).data
   backgroundKey=skyKey
  }else if(!closeUp){backgroundKey='';defocused=null}
- const live=liveMesh(actors,{zone,quality,preview:show,portrait:closeUp,first:!show&&!third&&!games.watching()&&!race.watching()&&!race.podium()?me:null,eye:cam,...homes[zone],found,steps:steps.filter(s=>t-s.at<28000),...volley,match:games.game()?.mode,build:buildCount},t*.001)
+ const live=liveMesh(actors,{zone,quality,preview:show,portrait:closeUp,first:!show&&!third&&!games.watching()&&!race.watching()&&!race.podium()?me:null,eye:cam,...homes[zone],found,steps:steps.filter(s=>t-s.at<28000),...volley,match:games.game()?.mode,homes,build:buildCount},t*.001)
  engine.draw(W,H,F,cam,rot,moving,live,zone||closeUp,defocused)
  dirty=false
 }
@@ -993,12 +1053,28 @@ function updateLabels(){
  const root=$('labels')
  if(games.game()?.mode==='hide'&&games.game().phase!=='lobby'||showcase()||race.podium()||panel==='races'){if(root.childElementCount)root.replaceChildren();return}
  const visible=new Set(),tags=[],now=net.now()
+ if(!me.zone&&!games.active()&&!race.active())for(const c of courts){
+  for(const start of [true,false]){
+   const x=c.side*(start?5.4:6.75),z=start?21.5:46
+   const distance=hypot(me.x-x,me.z-z)
+   if(distance>24||distance<1.3)continue
+   const pt=project(x-cam[0],3.28-cam[1],cam[2]-z,focal(innerWidth,innerHeight),innerWidth,innerHeight)
+   if(!pt||pt[0]<72||pt[0]>innerWidth-72||pt[1]<60||pt[1]>innerHeight-90)continue
+   if(pt[1]<innerHeight*.5&&(pt[0]<146||pt[0]>innerWidth-160))continue
+   if(pt[1]<118&&(innerWidth<740||pt[0]>innerWidth-410||pt[0]<240))continue
+   const id=c.mode+(start?'Path':'Gate')
+   let label=$(id)
+   if(!label){label=el(root,'div',c.place,'trail '+c.mode);label.id=id;el(label,'small',c.title)}
+   label.style.left=clamp(pt[0],64,innerWidth-64)+'px'
+   label.style.top=pt[1]+'px';visible.add(id)
+  }
+ }
  for(let [id,m] of talking)if(m.until<=now)talking.delete(id)
  for(let p of [me,...others.values()]){
   if(games.active()&&!games.member(p.id)?.visible)continue
   if(p.zone!==me.zone||race.trial()&&p!==me&&p.z< -37||race.active()&&p===me&&!talking.get(p.id))continue
   let talk=talking.get(p.id)
-  let first=p===me&&!third
+  let first=p===me&&!third||p.id===boom?.closeView
   if(first&&!talk)continue
   let point=first?[innerWidth/2,innerHeight*.42,1]:project(p.x-cam[0],p.y-.36*(p.motion?.duck||0)+(p.seat?1.88:2.11)*stature(p.outfit)-cam[1],cam[2]-p.z,focal(innerWidth,innerHeight),innerWidth,innerHeight)
   if(!point||point[0]<0||point[0]>innerWidth||point[1]<0||point[1]>innerHeight||point[2]<innerHeight*.032)continue
@@ -1007,7 +1083,7 @@ function updateLabels(){
    let hidden=false
    for(let j=1;j<18;j++){
     let x=cam[0]+(p.x-cam[0])*j/18,z=cam[2]+(p.z-cam[2])*j/18
-    if((!me.playground&&hypot(x,z)<4.02)||(games.active()?grounds[games.game().mode]:world).obstacles.some(([u,v,r,d,a])=>d&&(r>3||me.playground)&&abs((x-u)*cos(a)-(z-v)*sin(a))<r&&abs((x-u)*sin(a)+(z-v)*cos(a))<d)){hidden=true;break}
+    if((!me.playground&&z<21&&hypot(x,z)<4.02)||(games.active()?grounds[games.game().mode]:world).obstacles.some(([u,v,r,d,a])=>d&&(r>3||me.playground)&&abs((x-u)*cos(a)-(z-v)*sin(a))<r&&abs((x-u)*sin(a)+(z-v)*cos(a))<d)){hidden=true;break}
    }
    if(hidden)continue
   }
@@ -1116,11 +1192,15 @@ function animate(t){
   if(metrics)$('meter').textContent=fps+' FPS  ·  '+(engine.gpu?'WebGL':'WASM')+'  ·  '+(net?.ping!=null?net.ping+' ms':'– ms')+(net?.active?'  ·  '+(net.live?'WebSocket':'HTTP'):'')
  }
  if(playingPark&&!showcase()){
+  for(const h of homes)if(h.swing!==+h.open){
+   h.swing=reduced?+h.open:clamp(h.swing+(h.open?1:-1)*dt*3.5,0,1)
+   dirty=true
+  }
   if(!me.motion)updatePose(me,0)
   race.frame();games.frame()
   if(race.active()){pulse.clear();move=true}
   else if(!games.free()){me.move=0;pulse.clear()}
-  else if((!panel&&$('chatbox').hidden)||me.y>0)walk(dt,t,snowballs.charging())
+  else if((!panel&&$('chatbox').hidden)||me.y>(me.floor||0))walk(dt,t,snowballs.charging())
   if(updatePose(me,dt,games.active()?null:steps,t))move=true
   if(!me.zone&&!me.seat&&me.move)clearHint=t
   for(let g of others.values()){
@@ -1130,7 +1210,7 @@ function animate(t){
    if(advancePose(g,dt,t))move=true
    if(updatePose(g,dt,!games.active()&&hypot(g.x-me.x,g.z-me.z)<9?steps:null,t))move=true
   }
-  if(me.y||snowballs.animating())move=true
+  if(me.y>(me.floor||0)||snowballs.animating())move=true
   const smooth=reduced?1:dt
   const diff=angle(targetYaw-yaw)
   const delta=snowballs.charging()?diff:ease(0,diff,23,smooth)

@@ -1,3 +1,4 @@
+import {parkBounds} from '../public/bounds.js'
 import {matchSync} from './matches.mjs'
 import {advanceRider,raceSync} from './race.mjs'
 // Shared code for the hosted Worker and the standalone Node server.
@@ -10,11 +11,12 @@ const round=(v,a,b)=>Math.round(clamp(v,a,b)*100)/100
 function player(q){
  const zone=int(q.zone,8),outfit=Array.isArray(q.outfit)?q.outfit:[]
  const seat=typeof q.seat==='string'&&/^[0-8]-(?:[0-9]|1[0-4])$/.test(q.seat)&&q.seat.startsWith(zone+'-')?q.seat:null
- return {x:round(q.x,-30,30),z:round(q.z,-72,23),a:round(q.a,-7,7),y:round(q.y,0,1.6),
-  zone,seat,crouch:!seat&&q.crouch===true&&!(q.y>0),move:int(q.move,2),emote:int(q.emote,6),
+ return {x:round(q.x,-42,42),z:round(q.z,-72,64),a:round(q.a,-7,7),y:round(q.y,0,2.95),floor:seat?0:round(q.floor,0,round(q.y,0,2.95)),
+  zone,seat,crouch:!seat&&q.crouch===true&&!(q.y>(q.floor||0)+.001),move:int(q.move,2),emote:int(q.emote,6),
   outfit:[1,5,5,6,5,5,5,5,4,3,4,8,2,5].map((limit,i)=>int(outfit[i]??(i===12?1:0),limit))}
 }
 const key=()=>crypto.randomUUID().replaceAll('-','')
+const entrances=parkBounds.filter(b=>b[2]===3.97&&b[3]===3.49).map(([x,z,w,d,a])=>[x+5.6*Math.sin(a),z+5.6*Math.cos(a)])
 const life=24000
 export async function api(req,db){
  if(req.method!=='POST'||!req.headers.get('content-type')?.startsWith('application/json'))return bad('JSON POST required',405)
@@ -61,12 +63,19 @@ export async function api(req,db){
  const msg=data.msg
  const me=await sql('SELECT nickname,posted,seen,state,(SELECT data FROM matches WHERE matches.room=guests.room) AS games,(SELECT data FROM races WHERE races.room=guests.room) AS race FROM guests WHERE room=? AND id=? AND secret=? AND seen>?',room,id,token,cutoff).first()
  if(!me)return bad('Session expired',401)
- if(now-me.seen<95&&!msg)return bad('Please slow down',429)
+ if(now-me.seen<95&&(!msg||msg.kind==='door'))return bad('Please slow down',429)
  const inMatch=me.games&&JSON.parse(me.games).some(m=>m.members.some(p=>p.id===id))
  let error='',queries=[]
  if(msg&&typeof msg==='object'){
   let body=clean(msg.text,126),kind=msg.kind
   if(inMatch&&kind!=='report')error='Use match chat while playing.'
+  else if(kind==='door'){
+   const cabin=msg.cabin,entry=entrances[cabin-1]
+   if(!Number.isInteger(cabin)||!entry||typeof msg.open!=='boolean'||
+     (snapshot.zone?snapshot.zone!==cabin||Math.hypot(snapshot.x,snapshot.z-3.17)>1.8:
+     Math.hypot(snapshot.x-entry[0],snapshot.z-entry[1])>2.6))error='Move closer to the door.'
+   else queries.push(sql("INSERT INTO moments(room,who,nickname,kind,content,stamp) VALUES (?,?,?,'door',?,?)",room,id,me.nickname,JSON.stringify([cabin,msg.open]),now))
+  }
   else if(now-me.posted<(kind==='ball'?650:1100))error='Give it a moment before sending again.'
   else if(['chat','wish','gift','ball','build','decor','switch','tree','report'].includes(kind)){
    if(kind==='ball')body=JSON.stringify([snapshot.x,snapshot.z,clamp(msg.angle,-7,7),snapshot.zone,Number.isFinite(msg.range)?round(msg.range,3,20):12,snapshot.y,snapshot.crouch])
@@ -105,13 +114,15 @@ export async function api(req,db){
  queries.push(sql('SELECT id,nickname,state,seen FROM guests WHERE room=? AND seen>? ORDER BY id LIMIT 50',room,cutoff))
  queries.push(sql('SELECT * FROM moments WHERE room=? AND seq>? AND stamp>? ORDER BY seq LIMIT 64',room,int(data.last,Number.MAX_SAFE_INTEGER),now-60000))
  if(data.first)queries.push(sql("SELECT * FROM moments WHERE room=? AND kind IN ('wish','decor','build','switch') AND stamp>? ORDER BY seq DESC LIMIT 100",room,now-86400000))
- let result=await db.batch(queries),shared=data.first?result.pop().results.reverse():[]
+ if(data.first)queries.push(sql("SELECT * FROM moments WHERE seq IN (SELECT MAX(seq) FROM moments WHERE room=? AND kind='door' AND stamp>? GROUP BY json_extract(content,'$[0]'))",room,now-86400000))
+ let result=await db.batch(queries),doors=data.first?result.pop().results:[]
+ let shared=data.first?[...result.pop().results.reverse(),...doors]:[]
  let events=result.pop().results,guests=result.pop().results.map(g=>({...JSON.parse(g.state),id:g.id,name:g.nickname,seen:g.seen}))
  const heat=result.pop().results[0],matches=result.pop().results[0]
  const race=await raceSync(sql,room,heat,guests,id,inMatch?undefined:data.race,now,cutoff)
  const play=await matchSync(sql,room,matches,guests,id,data.game,now,race.heat)
  guests=play.guests
  // Send a compact numeric pose, with a small outfit code and the identity on each snapshot.
- const players=data.compact?guests.map(p=>[p.id,p.name,p.zone,p.x,p.y,p.z,p.a,p.move,p.emote,p.seat,p.outfit.join(''),p.seen,+!!p.crouch]):guests
+ const players=data.compact?guests.map(p=>[p.id,p.name,p.zone,p.x,p.y,p.z,p.a,p.move,p.emote,p.seat,p.outfit.join(''),p.seen,+!!p.crouch,p.floor||0]):guests
  return json({now,games:play.games,match:play.match,guests:players,events,shared,heat:race.heat,error:play.error||error||race.error,occupied:!!write&&!!snapshot.seat&&!result.pop().meta.changes})
 }

@@ -1,4 +1,4 @@
-import {winterModes,grounds,fieldClear,reachable,launchBall,traceBall} from '../public/winter.js'
+import {winterModes,courts,grounds,surfaceAt,fieldClear,reachable,launchBall,traceBall} from '../public/winter.js'
 
 // One independent lobby per game in each public or invite-only park.
 function lobby(mode){
@@ -36,7 +36,7 @@ function spawnWinter(p,now,mode){
   if(p.role==='Tagger'){x=-7;z=(p.slot-1.5)*1.9}
   else{x=5+(p.slot%4)*1.14;z=(Math.floor(p.slot/4)-2)*1.43}
  }
- Object.assign(p,{x,z,y:0,a:-Math.sign(x||1)*Math.PI/2,move:0,crouch:false,emote:0,hp:3,down:0,safe:0,at:now,rev:(p.rev||0)+1})
+ Object.assign(p,{x,z,y:0,floor:0,takeoff:0,a:-Math.sign(x||1)*Math.PI/2,move:0,crouch:false,emote:0,hp:3,down:0,safe:0,at:now,rev:(p.rev||0)+1})
 }
 function stagePlayer(m,p,now){
  const used=new Set(m.members.filter(q=>q!==p&&!q.watch).map(q=>q.slot))
@@ -97,7 +97,7 @@ function updateFreeze(m,players,now){
   if(p.frozen||p.safe>now)continue
   const tagger=players.find(q=>q.role==='Tagger'&&canReach(q,p,1.12))
   if(tagger){
-   tagger.tags++;p.frozen=true;p.crouch=false;p.move=0;p.y=0;p.rev++;p.rescue=null
+   tagger.tags++;p.frozen=true;p.crouch=false;p.move=0;p.y=surfaceAt(p.x,p.z,grounds.freeze.obstacles);p.floor=p.y;p.rev++;p.rescue=null
    announce(m,tagger.name+' froze '+p.name,now)
   }
  }
@@ -154,15 +154,17 @@ function winterMove(m,p,input,now){
  const {x,z,a,y,move}=input
  if(![x,z,a,y].every(Number.isFinite))return
  // Idle guests do not need a new pose timestamp or a database write on every poll.
- const crouch=input.crouch===true&&y===0
+ const crouch=input.crouch===true&&y===(p.floor||0)
  if(crouch===!!p.crouch&&!move&&!p.move&&!p.rescue&&!input.rescue&&x===p.x&&z===p.z&&y===p.y&&Math.abs(a-p.a)<1e-6)return
  const distance=Math.hypot(x-p.x,z-p.z)
  const dt=Math.max(0,Math.min(500,now-p.at))
  const budget=Math.min(4.9,(p.credit??.48)+dt*.0093)
- if(distance>budget+.06||!fieldClear(x,z,m.mode)||!reachable(p,{x,z},.2,m.mode)){
+ const floor=surfaceAt(x,z,grounds[m.mode].obstacles)
+ const takeoff=p.y<=(p.floor||0)+.001?p.floor||0:p.takeoff||0
+ if(distance>budget+.06||y<0||y>takeoff+1.06||!fieldClear(x,z,m.mode,y)||!reachable(p,{x,z,y},.2,m.mode)){
   p.rev++;p.move=0;p.at=now;return
  }
- Object.assign(p,{x,z,crouch,a:Math.atan2(Math.sin(a),Math.cos(a)),y:Math.min(1.2,Math.max(0,y)),move:move===2?2:move===1?1:0,at:now,credit:Math.max(0,budget-distance)})
+ Object.assign(p,{x,z,crouch,a:Math.atan2(Math.sin(a),Math.cos(a)),y:Math.max(y,floor),floor,takeoff,move:move===2?2:move===1?1:0,at:now,credit:Math.max(0,budget-distance)})
  if(p.role==='Runner'){
   const friend=m.members.find(q=>q.id===input.rescue&&q.frozen)
   if(!friend||!canReach(p,friend))p.rescue=null
@@ -251,7 +253,22 @@ function winterView(list,id,guests,after,round,now){
  const games=list.map(m=>({mode:m.mode,phase:m.phase,count:contestants(m).length}))
  const m=list.find(m=>m.members.some(q=>q.id===id))
  const taken=new Set(list.flatMap(g=>g.members.map(p=>p.id)))
- if(!m)return {games,guests:guests.filter(p=>!taken.has(p.id))}
+ if(!m){
+  const outside=guests.filter(p=>!taken.has(p.id))
+  const viewer=outside.find(g=>g.id===id)
+  // Onlookers get only the visible court poses. No match feed, team chat or hiding places.
+  if(viewer&&!viewer.zone&&viewer.z>20)for(const court of courts){
+   const game=list.find(g=>g.mode===court.mode)
+   if(!game||game.phase==='results'||Math.hypot(viewer.x-court.x,viewer.z-court.z)>35)continue
+   for(const p of game.members){
+    if(p.watch||p.down)continue
+    const g=guests.find(q=>q.id===p.id)
+    if(g)outside.push({...g,x:court.x+p.x,z:court.z+p.z,y:p.y,floor:p.floor||0,crouch:!!p.crouch,
+     zone:0,seat:null,move:p.move||0,a:p.a,emote:p.fired+440>now?6:0,seen:p.at||g.seen})
+   }
+  }
+  return {games,guests:outside}
+ }
  const me=m.members.find(q=>q.id===id)
  const blind=m.phase==='hide'&&me.role==='Seeker'
  const playing=['lobby','count','live','hide'].includes(m.phase)
@@ -260,7 +277,7 @@ function winterView(list,id,guests,after,round,now){
   const visible=playing&&!p.watch&&!p.found&&!p.down&&(!blind||p.id===id)
   if(visible||p===me){
    const g=guests.find(q=>q.id===p.id)
-   roster.push({...g,crouch:!!p.crouch,x:p.x??0,z:p.z??0,y:p.y??0,a:p.a??0,move:p.move||0,emote:p.fired&&p.fired+440>now?6:0,seat:null,zone:0,seen:p.at||g.seen})
+   roster.push({...g,floor:p.floor||0,crouch:!!p.crouch,x:p.x??0,z:p.z??0,y:p.y??0,a:p.a??0,move:p.move||0,emote:p.fired&&p.fired+440>now?6:0,seat:null,zone:0,seen:p.at||g.seen})
   }
   return {id:p.id,name:p.name,role:p.role,watch:p.watch,ready:p.ready,again:p.again,hp:p.hp,down:p.down,safe:p.safe,frozen:p.frozen,found:p.found,visible,hits:p.hits,kills:p.kills,shots:p.shots,tags:p.tags,saves:p.saves}
  })
@@ -272,7 +289,7 @@ function winterView(list,id,guests,after,round,now){
 export async function matchSync(sql,room,row,guests,id,request,now,heat){
  if(!row&&!request?.cmd)return {guests,games:[]}
  for(let n=0;n<24;n++){
-  const {list,error}=winterStep(row?JSON.parse(row.data):[],guests,id,request,now,heat)
+  let {list,error}=winterStep(row?JSON.parse(row.data):[],guests,id,request,now,heat)
   const data=JSON.stringify(list)
   if(row?.data!==data){
    const changed=row?await sql('UPDATE matches SET data=?,rev=rev+1,changed=? WHERE room=? AND rev=?',data,now,room,row.rev).run():

@@ -55,7 +55,7 @@ function attachLive(server,db){
     voiceState(ws,state,voice)
     ws.roster=stream?known:null
     const packed=JSON.stringify(row)
-    const pose=JSON.stringify([...row.slice(0,11),row[12]])
+    const pose=JSON.stringify([...row.slice(0,11),...row.slice(12)])
     if(previous===pose)return
     previous=pose
     const frame=JSON.stringify({pose:row})

@@ -199,15 +199,12 @@ test('match reports prioritize the selected message and exclude opposing team ch
  assert.equal(rows[0].content,'selected')
  assert.ok(rows.every(e=>e.channel==='Match'))
 })
-test('each stadium is cached separately and the normal park has no stadium overlay',()=>{
+test('matches use unique camera offsets on the shared park mesh',()=>{
  const scene={quality:'Auto',eye:[0,1,1],balls:[],found:new Set(),steps:[],build:0}
- const frame=mode=>liveMesh([],{...scene,match:mode},.1).stage
+ const frame=mode=>liveMesh([],{...scene,match:mode},.1).court
  const a=frame('battle'),b=frame('freeze')
  assert.notEqual(a,b)
- for(const field of [a,b]){
-  assert.ok(field.mesh.length>0&&field.mesh.length%27===0&&field.mesh.every(Number.isFinite))
-  assert.ok(field.lights.length>0&&field.lights.every(Number.isFinite))
- }
+ assert.ok(a.x>0&&b.x<0&&a.z===46&&b.z===46)
  assert.equal(frame('battle'),a)
  assert.equal(frame('hide'),undefined)
  assert.equal(frame(null),undefined)
@@ -230,4 +227,15 @@ test('stationary crouch replicates in matches and lowers snowball launch and hit
  assert.ok(!traceBall(high,0,.2,[],[{...target,crouch:true}])?.hit)
  await sync(a,null,{},{...pose,crouch:false})
  assert.equal((await sync(b)).guests.find(q=>q.id===a).crouch,false)
+})
+
+test('park visitors see the match inside its court without receiving match chat',async t=>{
+ const {call,sync,users,pass,load}=await fixture(t,'battle',2,false,false)
+ const a=load().members[0]
+ await sync(a.id,'chat',{text:'Match only'})
+ pass(500)
+ const park=await call({...users[2],op:'sync',state:{x:5.5,z:46}})
+ assert.equal(park.guests.find(q=>q.id===a.id).x,22+a.x)
+ assert.equal(park.guests.find(q=>q.id===a.id).z,46+a.z)
+ assert.ok(!park.match&&!JSON.stringify(park).includes('Match only'))
 })

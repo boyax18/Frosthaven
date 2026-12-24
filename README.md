@@ -28,6 +28,8 @@ By default, SQLite runs in memory. A restart clears sessions, messages, reports 
 
 ## Winter games
 
+Follow the two lit boardwalks beside Cabin 5. Walk into Twin Forts for Snowball Battle or Aurora Run for Freeze Tag. You can explore without joining. Press E or tap the game prompt to join from the gate. Hide and Seek uses the main park.
+
 Choose Games or press R. Use a private room at entry for an invite-only match. Copy the room invite in the lobby and choose the same game. Each room has one concurrent lobby per mode. Select Ready up to start a five-second countdown once everyone is ready. Click the timer to check scores or leave. Results last up to a minute. Play again requests a rematch. Remaining players must agree before the next lobby opens. After one minute only players who opted in stay. Spectators can leave without affecting results.
 
 - In Snowball Battle at Twin Forts, hold Q and move the mouse, or hold and drag the snowball button. The dotted arc shows the path. Charge for 1.25 seconds for maximum range. Release to throw. Esc, right-click or dragging onto Cancel aborts the shot. Three hits cause a three-second respawn.
@@ -41,6 +43,10 @@ Enter opens chat. History searches the current session. Match chat stays separat
 Node applies the SQL migrations at startup. Apply drizzle/0002_matches.sql and drizzle/0003_match_chat.sql to D1 before updating an existing Worker. Match messages are retained for reports with their channel and recipient IDs. Joining the park clears messages older than 24 hours and reports older than 30 days. Keep public/bounds.js aligned with the world geometry when changing the park. Run npm run build and npm test before release.
 
 ### Movement and voice
+
+Use E or the door prompt to open or close a cabin door from either side. Walk through the open doorway to enter or leave. Players in the same room share the door state.
+
+Jump toward a low, flat surface with Space or Jump. Land on a bench, sofa, coffee table, gift box or low obstacle, then walk off or jump again.
 
 Toggle crouch with Z or Duck. Move normally to sneak. Hold Shift or toggle Run for a faster crouch walk or sprint. Jumping stands you up. Ice Race keeps its racing controls.
 

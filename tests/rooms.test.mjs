@@ -142,3 +142,20 @@ test('another player sees the selected face, build, cut and eye colour',async()=
  const old=await call({...b,op:'sync',state:{outfit:defaults[0].slice(0,11)}},true)
  assert.equal(old.guests.find(g=>g.id===b.id).outfit[12],1)
 })
+
+test('cabin door changes are visible in the same room, including late arrivals, and require proximity',async()=>{
+ const call=fixture(),a=await call({op:'join',name:'Otter'}),b=await call({op:'join',name:'Snow'})
+ const door={kind:'door',cabin:5,open:true}
+ await tick()
+ let result=await call({...a,op:'sync',state:{x:0,z:20.9},msg:door},true)
+ assert.deepEqual(JSON.parse(result.events[0].content),[5,true])
+ result=await call({...b,op:'sync',state:{x:0,z:8},msg:{...door,open:false}})
+ assert.ok(result.error)
+ const c=await call({op:'join',name:'Seal'})
+ const d=await call({op:'join',name:'Seal',room:privateRoom})
+ await tick()
+ assert.equal((await call({...c,op:'sync',first:true})).shared[0].kind,'door')
+ assert.equal((await call({...d,room:privateRoom,op:'sync',first:true})).shared.length,0)
+ result=await call({...a,op:'sync',state:{zone:5,x:0,z:2.9},msg:{...door,open:false}})
+ assert.deepEqual(JSON.parse(result.events.at(-1).content),[5,false])
+})

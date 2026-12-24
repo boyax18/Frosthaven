@@ -45,6 +45,7 @@ export function createGames(ctx){
   if(g.id==='battle')el(p,'p','Hold Q or the snowball button. Move the mouse or drag to aim. Release to throw. Esc cancels.')
   const button=btn(p,'Join lobby',()=>send(button.dataset.action,{mode:g.id}),'primary')
   button.id='joinWinter';button.dataset.mode=g.id
+  if(g.id!=='hide')btn(p,'Visit '+g.place+' in the park',()=>ctx.visit(g.id),'row')
   btn(p,'All games',menu,'link')
   updateJoin()
  }
@@ -220,7 +221,7 @@ export function createGames(ctx){
   return {round:match.round,after:seenSeq,pose:{round:match.round,rev:match.rev,x,y,z,a,move,crouch:!!me.crouch,rescue:rescuing}}
  }
  function member(id){return match?.members.find(p=>p.id===id)}
- return {menu,showMatch,receive,frame,input,active,free,watching,canThrow,member,prompt,interact,release,send,
+ return {menu,details:id=>details(modes[id]),showMatch,receive,frame,input,active,free,watching,canThrow,member,prompt,interact,release,send,
   follow:()=>watching()?others().get(watched):null,game:()=>match,player:()=>self,origin:()=>saved}
 }
 

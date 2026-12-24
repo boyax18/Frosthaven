@@ -1,4 +1,4 @@
-import {barricades,grounds} from './winter.js'
+import {barricades,grounds,courts} from './winter.js'
 import {eyeColors,faceNames,builds,stature} from './identity.js'
 import {giftStand} from './gifts.js'
 import {arena} from './arena.js'
@@ -214,9 +214,10 @@ function lodge(x,z,a){
   windowAt(f(0,4.53,3.15*side),a+(side===1?0:PI),1.1,1.04)
  }
  bx(0,1.52,3.21,1.52,2.43,.24,[65,31,25])
- for(let j=-3;j<=3;j++)bx(.175*j,1.56,3.35,.169,2.23,.072,[139,63,32])
- windowAt(f(0,2.03,3.38),a,.69,.77)
- sphere(f(.445,1.28,3.49),.065,gold,7,true)
+ bx(0,1.52,3.34,1.26,2.29,.03,[64,32,21])
+ bx(0,1.65,3.36,1.06,1.96,.02,[149,73+R(0,44),34])
+ bx(0,.55,3.37,1.2,.39,.02,[217,133,53])
+ glow(f(0,2.12,3.66),[136,69,13],2.11)
  bx(0,.156,3.72,4.46,.31,1.31,wood);bx(0,.093,4.59,2.32,.18,.53,wood)
  for(let s of [-1,1]){
   bx(1.93*s,1.78,4.04,.16,3.1,.16,wood)
@@ -269,7 +270,7 @@ function bench(x,z,a){
   beam(p(.48,.32),p(.48,-.36),.075,iron);beam(p(0,-.21),p(1.227,-.435),.051,iron)
   beam(p(.51,.3),p(.81,.23),.041,iron);beam(p(.81,.23),p(.81,-.32),.045,iron)
  }
- obstacles.push([x,z,1.53,.455,a]);shade(x,z,2.19,.62)
+ obstacles.push([x,z,1.53,.455,a,.575,'bench']);shade(x,z,2.19,.62)
 }
 function snowman(x,z){
  casters.push([x,z,.61,.61,0,.72])
@@ -313,7 +314,7 @@ function path(){
   for(let i=0;i<=N;i++){
    let x=i*step-36,z=j*step-36,d=hypot(x,z),v=min(abs(x),abs(z),abs(d-6.75))
    let snowbank=min(1,max(0,v-1.55))*(.086+.065*sin(x*1.51+z*.32)+.044*cos(z*1.02-x))
-   let h=-.045+R(-.006,.006)+(z<-30||z<-18&&abs(abs(x)-6)<1.6?0:snowbank)
+   let h=-.045+R(-.006,.006)+(z>19.5||z<-30||z<-18&&abs(abs(x)-6)<1.6?0:snowbank)
    let k=R(.957,1.04)*(.85+.065*sin(z*1.3+x*.93)+.03*sin(x*3))
    let light=0
    for(let [u,w,r,b] of pools)light+=max(0,1-((x-u)**2+(z-w)**2)/r**2)**3*b
@@ -342,7 +343,7 @@ function path(){
 function mountains(){
  for(let i=0;i<144;i++){
   let a=T*i/144,b=T*(i+1)/144
-  function p(t,h,r){return [sin(t)*r,h,cos(t)*(r+(cos(t)<0?56:0))]}
+  function p(t,h,r){return [sin(t)*r,h,cos(t)*(r+(cos(t)<0?56:61))]}
   function height(t){return 12+3*sin(7*t)+1.5*cos(17*t)+.5*sin(66*t)}
   let A=p(a,height(a),64),B=p(b,height(b),64)
   tri(A,B,p(a,-2,42),[65,93,152],[92,125,176],[25,48,81])
@@ -384,7 +385,8 @@ export function build(){
  }
  for(let i=0;i<74;i++){
   let a=T*i/74,r=R(28.2,38.2)
-  spruce(sin(a)*r,cos(a)*r,R(7.6,15))
+  const x=sin(a)*r,z=cos(a)*r
+  spruce(z>22?Math.sign(x)*Math.max(10,abs(x)*1.44):x,z>22?z+44:z,R(7.6,15))
  }
  for(let i=0;i<4;i++){
   let a=i*T/4,f=local(0,0,0,a)
@@ -400,7 +402,7 @@ export function build(){
  // The rail marks the walkable edge of the forest.
  for(let j=0;j<88;j++){
   let a=j*T/88,mid=(j+.5)*T/88
-  if(abs(sin(2*mid))<.38||cos(mid)<0&&abs(sin(mid))<.36)continue
+  if(cos(mid)>.94||abs(sin(2*mid))<.38||cos(mid)<0&&abs(sin(mid))<.36)continue
   let p=(t,y)=>[23.06*sin(t),y,23.06*cos(t)]
   box(p(a,.55),.163,1.24,.163,[85,49,35],a,2)
   box(p(a,1.19),.19,.071,.19,ice,a,1)
@@ -413,6 +415,7 @@ export function build(){
  attractions()
  beyondPond=true
  const board=arena({atlas,quad,box,tri,beam,taper,sphere,glow,obstacles,garland,local,bench,lamp,spruce,pool,R})
+ extendPark()
  const mesh=buf.slice(0,len),lights=new Float32Array(bulbs)
  buf=new Float32Array(27*18000);bulbs=[];len=0
  return {atlas,board,mesh,lights,obstacles,seats,doors,places,hidden}
@@ -461,8 +464,21 @@ export const palette=[
 const color=(i,n)=>palette[i][n].slice(1).match(/../g).map(t=>parseInt(t,16))
 const modelTools={vertex,local,box,sphere,beam,color}
 export const cabinSeats=[[-2.48,0,PI/2],[-2.48,-.9,PI/2],[-2.48,.9,PI/2],[2.54,-.58,-PI/2],[2.54,.58,-PI/2]]
-export const cabinObstacles=[[-2.56,0,.56,1.73,0],[2.64,0,.54,1.32,0],[0,-3.1,1.39,.68,0],[0,.14,.77,.53,0],[-3,-2.72,.72],[3.1,2.5,.58]]
-function inside(style,on,time){
+export const cabinObstacles=[[-2.56,0,.56,1.73,0,.572,'sofa'],[2.64,0,.54,1.32,0,.572,'sofa'],[0,-3.1,1.39,.68,0],[0,.14,.77,.53,0,.551,'table'],[-3,-2.72,.72],[3.1,2.5,.58]]
+function doorLeaf(f,a,amount,inside){
+ const side=inside?-1:1,h=inside?1.31:1.52
+ const angle=a-amount*PI*.48
+ const hinge=local(...f(-side*.625,h,0),angle)
+ const piece=(x,y,z,w,t,d,c,m=2)=>box(hinge(x+side*.625,y,side*z),w,t,d,c,angle,m)
+ piece(0,0,0,1.25,inside?2.55:2.32,.075,[90,43,24])
+ for(let j=-3;j<=3;j++)piece(.177*j,0,.045,.166,inside?2.54:2.31,.042,[139,63,32])
+ piece(0,.49,.08,.75,.86,.064,[66,32,19])
+ piece(0,.49,.121,.63,.73,.028,inside?[86,145,218]:[355,194,72],4)
+ piece(0,.49,.14,.055,.76,.046,iron)
+ piece(0,.49,.14,.68,.05,.046,iron)
+ sphere(hinge(side*1.085,-.19,side*.124),.065,gold,7,true)
+}
+function inside(style,on,time,swing){
  const wood=[157,85,47],trim=[82,46,33],glass=[53,98,148],rug=[red,[27,133,116],[96,86,175],[211,127,43]][style]
  let begin=len
  box([0,-.11,0],8,.2,7.3,wood,0,2);box([0,3.75,0],8,.21,7.3,trim,0,2)
@@ -484,8 +500,10 @@ function inside(style,on,time){
   }
  }
  box([0,1.32,3.46],1.44,2.66,.19,trim,0,2)
- for(let j=-3;j<=3;j++)box([j*.175,1.28,3.34],.17,2.49,.101,wood,0,2)
- sphere([.417,1.31,3.24],.069,gold,7)
+ box([0,1.31,3.34],1.24,2.56,.06,[45,74,130])
+ box([0,.37,3.29],1.24,.66,.035,[151,185,237],0,1)
+ for(let j=-1;j<=1;j++)taper([j*.356,.54,3.25],1.19-.41*abs(j),.193,.006,[24,64,66],5)
+ doorLeaf(local(0,0,3.21),0,swing||0,true)
  box([0,.003,0],4.11,.021,4.13,rug,0,4)
  for(let j of [-1,1]){
   box([0,.019,j*1.916],3.83,.01,.046,gold)
@@ -529,7 +547,7 @@ const poseCache=new WeakMap()
 let frame=0
 function drawPlayer(p,t,scene,light,count){
  const m=p.motion
- const idle=m&&!m.weight&&!m.gain&&!m.tuck&&!m.land&&!p.move&&!p.speaking&&m.fold===+!!p.seat
+ const idle=m&&m.duck===+!!p.crouch&&!m.weight&&!m.gain&&!m.tuck&&!m.land&&!p.move&&!p.speaking&&m.fold===+!!p.seat
  const stride=p.distant&&count>6?(count>20?3:2):1
  if(!m||scene.preview||scene.portrait||(!idle&&stride===1)){
   if(m)poseCache.delete(m)
@@ -558,7 +576,57 @@ function drawPlayer(p,t,scene,light,count){
  data.set(buf.subarray(start,len))
  poseCache.set(m,{key,t,idle,a:m.angle,x:p.x,y:p.y,z:p.z,data})
 }
-// Build each playground once. Park props, collision, lighting and terrain stay separate.
+// The courts and their paths are part of the park's static mesh, including during a match.
+function extendPark(){
+ const spruceBlue=[91,132,193],timber=[124,80,60],light=[342,225,118]
+ quad([-58,-.08,35],[58,-.08,35],[58,-.08,94],[-58,-.08,94],spruceBlue,1,32,18)
+ for(const court of courts){
+  const {x,z,side,mode}=court,stage=playground(mode)
+  const face=side*PI/2,accent=side>0?[249,161,92]:[94,252,221]
+  const edge=side*5.4
+  for(let i=0;i<56;i++){
+   const v=19.8+.49*i
+   box([edge,-.054,v],2.61,.102,.48,i%2?timber:[143,93,67],0,2)
+   for(const s of [-1,1]){
+    if(i>49&&s===side)continue
+    const u=edge+s*1.31
+    box([u,.069,v],.12,.14,.49,ice,0,1)
+    if(i%6===0){
+     box([u,.48,v],.146,.94,.15,timber,0,2)
+     box([u,.99,v],.22,.22,.22,accent)
+     glow([u,1.09,v],i%12?accent:light,.82)
+    }
+   }
+  }
+  box([side*6.9,-.051,z],1.1,.1,2.4,timber,0,2)
+  for(const [cx,cz,a] of [[edge,21.5,PI],[side*6.75,z,face]]){
+   const f=local(cx,0,cz,a)
+   for(const s of [-1,1]){
+    box(f(1.35*s,1.59,0),.17,3.19,.17,timber,a,2)
+    box(f(1.35*s,2.27,0),.24,.25,.24,accent,a)
+   }
+   box(f(0,3.08,0),3.04,.31,.26,[31,59,83],a,2)
+   box(f(0,3.27,0),3.15,.105,.32,snow,a,1)
+   for(let j=-4;j<=4;j++)glow(f(.32*j,2.88,0),j%2?accent:light,.44)
+  }
+  for(let i=0;i<22;i++){
+   const a=i*T/22,r=grounds[mode].radius+R(4.3,7.9)
+   const u=x+sin(a)*r,v=z+cos(a)*r
+   if(abs(u)>11&&v>29)spruce(u,v,R(7,13))
+  }
+  for(const [u,v,...rest] of grounds[mode].obstacles)obstacles.push([x+u,z+v,...rest])
+  for(const [u,v,...rest] of stage.pools)pools.push([x+u,z+v,...rest])
+  for(let i=0;i<stage.lights.length;i+=7){
+   const [u,y,v,r,g,b,w]=stage.lights.subarray(i,i+7)
+   glow([x+u,y,z+v],[r,g,b],w)
+  }
+  const end=len+stage.mesh.length
+  if(end>buf.length){const next=new Float32Array(end+27*12000);next.set(buf);buf=next}
+  buf.set(stage.mesh,len)
+  for(let i=len;i<end;i+=9){buf[i]+=x;buf[i+2]+=z}
+  len=end
+ }
+}
 const stages=new Map()
 let activeStage=null
 function playground(mode){
@@ -572,14 +640,11 @@ function playground(mode){
   const team=x=>x<0?[223,47,59]:[55,134,252]
   const mint=[84,251,226],violet=[161,121,255]
   const accent=i=>battle?team(sin(i)):(cos(i*3)>0?mint:violet)
-  mountains()
-  for(let i=0;i<42;i++){
-   const a=i*T/42,r=R(26,31)
-   spruce(r*sin(a),r*cos(a),R(6,13))
-  }
+
   // Low fence, lanterns and strings of pennants around the play boundary.
   for(let i=0;i<48;i++){
    const a=i*T/48,r=rim+.42,c=accent(a)
+   if(i===(battle?36:12))continue
    const f=local(sin(a)*r,0,cos(a)*r,a)
    const span=2*r*Math.tan(PI/48)
    box(f(0,.34,0),span,.74,.22,[48,62,96],a,2)
@@ -608,7 +673,8 @@ function playground(mode){
    const c=add(base,mul(accent(a),edge*.27))
    return mul(c,.86+.09*cos(2*a+r)+.025*sin(x*3-z))
   }
-  for(let z=-36;z<36;z+=2)for(let x=-36;x<36;x+=2){
+  for(let z=-18;z<18;z+=2)for(let x=-18;x<18;x+=2){
+   if(hypot(x+1,z+1)>rim+1.7)continue
    quad([x,0,z],[x+2,0,z],[x+2,0,z+2],[x,0,z+2],tile(x,z),1,.64,.64,tile(x+2,z),tile(x+2,z+2),tile(x,z+2))
   }
   const ring=(x,z,r,width,c)=>{
@@ -669,8 +735,12 @@ function playground(mode){
 export function liveMesh(players,scene,t){
  activeStage=playground(scene.match)
  frame++;len=0;beginShadows()
- if(scene.zone)inside(scene.style,scene.on,t)
+ if(scene.zone)inside(scene.style,scene.on,t,scene.swing)
  else if(!scene.portrait&&!activeStage){
+  if(scene.homes)for(const d of doors){
+   const f=local(d.x,0,d.z,d.a)
+   doorLeaf(local(...f(0,0,-2.17),d.a),d.a,scene.match?0:scene.homes?.[d.id]?.swing||0,false)
+  }
   for(let p of hidden)if(!scene.found.has(p.id)){
    let y=.38+.035*sin(t*2+p.x)
    box([p.x,y,p.z],.452,.46,.452,[88,54,166]);box([p.x,y,p.z],.08,.493,.476,gold)
@@ -693,7 +763,7 @@ export function liveMesh(players,scene,t){
  // for projection only, then discard its triangles before the colour pass.
  if(scene.first){
   const player=scene.first
-  const p={...player,full:false,distant:true,air:player.y,y:player.y+(scene.zone||player.seat?0:ground(player.x,player.z))}
+  const p={...player,full:false,distant:true,air:Math.max(0,player.y-(player.floor||0)),y:player.y+(player.floor?0:scene.zone||player.seat?0:ground(player.x,player.z))}
   const light=lamplight(p.x,p.z,scene.zone),start=len
   character(p,t,scene,light,modelTools)
   fitHeight(p,start)
@@ -701,7 +771,7 @@ export function liveMesh(players,scene,t){
   len=start
  }
  for(const player of players){
-  const p=scene.zone?player:{...player,air:player.y,y:player.y+(player.seat||scene.portrait?0:ground(player.x,player.z))}
+  const p=scene.zone?player:{...player,air:Math.max(0,player.y-(player.floor||0)),y:player.y+(player.floor?0:player.seat||scene.portrait?0:ground(player.x,player.z))}
   const light=lamplight(p.x,p.z,scene.zone)
   const start=len
   drawPlayer(p,t,scene,light,players.length)
@@ -728,14 +798,14 @@ export function liveMesh(players,scene,t){
  }
  if(scene.match==='freeze'){
   for(const p of players)if(p.frozen){
-   for(let i=0;i<9;i++)taper([p.x+.38*sin(i*T/9),.02,p.z+.38*cos(i*T/9)],.74+.45*(i%3),.18,.01,[114,219,255],5)
+   for(let i=0;i<9;i++)taper([p.x+.38*sin(i*T/9),p.y+.02,p.z+.38*cos(i*T/9)],.74+.45*(i%3),.18,.01,[114,219,255],5)
   }
  }
  for(let b of scene.balls)sphere(b,.111,snow,8)
  for(const p of scene.arc||[])sphere(p,.045,[367,265,91],5)
  for(const [x,y,z,blue] of scene.flakes||[])sphere([x,y,z],.036,blue?[95,233,255]:snow,4)
  const mesh=buf.subarray(0,len)
- if(activeStage)Object.defineProperty(mesh,'stage',{value:activeStage})
+ if(activeStage)Object.defineProperty(mesh,'court',{value:courts.find(c=>c.mode===scene.match)})
  Object.defineProperty(mesh,'shadows',{value:shadowMesh()})
  return mesh
 }
@@ -743,7 +813,13 @@ export function liveMesh(players,scene,t){
 // Sample the same snow mesh used by the path so boot marks follow snowbanks.
 function isIce(x,z){if(activeStage)return false;return racingIce(x,z)||(x/4.8)**2+((z+15)/3.76)**2<.99}
 function ground(x,z){
- if(activeStage)return 0
+ if(activeStage||z>19.8&&abs(x)>4.05&&abs(x)<6.7||z>28)return 0
+ if(z>0||abs(x)>4)for(const d of doors){
+  const dx=x-d.x,dz=z-d.z
+  if(abs(dx)>2||abs(dz)>2)continue
+  const s=sin(d.a),c=cos(d.a),front=dx*s+dz*c
+  if(abs(dx*c-dz*s)<.66&&front<-.7&&front>-2.1)return front< -1.24?.31:.18
+ }
  const podium=podiumFloor(x,z)
  if(podium!=null)return podium
  if(isIce(x,z))return .077

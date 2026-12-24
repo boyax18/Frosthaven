@@ -1,5 +1,10 @@
 import {loadWardrobe} from './materials.js'
 // Both rendering paths consume the same world-space triangle mesh, atlas and light buffer.
+// Gameplay stays in local metres, while the static park and lighting share world space.
+function parkEye(eye,live){
+ const c=live?.court
+ return c?[eye[0]+c.x,eye[1],eye[2]+c.z]:eye
+}
 const vs=`
 attribute vec3 pos, col, tex;
 uniform vec3 eye;
@@ -77,9 +82,10 @@ function hardware(gl,mesh,lights,atlas){
  gl.enable(gl.DEPTH_TEST);gl.blendFunc(gl.ONE,gl.ONE)
  const paint=(w,h,f,eye,rot,moving,live,interior)=>{
   gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
-  gl.uniform3fv(uniforms[0],eye);gl.uniform4fv(uniforms[1],rot);gl.uniform2f(uniforms[2],2*f/w,2*f/h)
-  const scene=live?.stage?geometry(live.stage.mesh,live.stage.lights):geometry(mesh,lights)
+  gl.uniform3fv(uniforms[0],parkEye(eye,live));gl.uniform4fv(uniforms[1],rot);gl.uniform2f(uniforms[2],2*f/w,2*f/h)
+  const scene=geometry(mesh,lights)
   if(!interior)draw(scene.geo,scene.count)
+  if(live?.court)gl.uniform3fv(uniforms[0],eye)
   if(live?.length){
    gl.bindBuffer(gl.ARRAY_BUFFER,actors);gl.bufferData(gl.ARRAY_BUFFER,live,gl.DYNAMIC_DRAW);draw(actors,live.length/9)
   }
@@ -91,6 +97,7 @@ function hardware(gl,mesh,lights,atlas){
    gl.colorMask(true,true,true,true);gl.depthMask(true);gl.blendFunc(gl.ONE,gl.ONE);gl.disable(gl.BLEND)
   }
   if(interior)return
+  if(live?.court)gl.uniform3fv(uniforms[0],parkEye(eye,live))
   gl.enable(gl.BLEND);gl.depthMask(false);draw(scene.bulbs,scene.glows);gl.depthMask(true);gl.disable(gl.BLEND)
  }
  paint.updateBoard=board=>gl.texSubImage2D(gl.TEXTURE_2D,0,0,3072,gl.RGBA,gl.UNSIGNED_BYTE,board)
@@ -122,7 +129,7 @@ export async function renderer(canvas,sky,world){
   batches.push((l+r)*.5,(b+t)*.5,(n+m)*.5,Math.hypot(l-r,t-b,n-m)*.5)
  }
  const base=groups+4*batches.length
- let stage=null,frame=base
+ const frame=base
  function reserve(n){if(n>memory.buffer.byteLength)memory.grow(Math.ceil((n-memory.buffer.byteLength)/65536))}
  reserve(frame)
  new Float32Array(memory.buffer,groups,batches.length).set(batches)
@@ -138,15 +145,7 @@ export async function renderer(canvas,sky,world){
   for(let i=0;i<512;i++)new Uint8Array(memory.buffer,tex+(3072+i)*8192,2048).set(data.subarray(i*2048,(i+1)*2048))
   cached=''
  },draw(w,h,f,eye,rot,moving,live,interior,background){
-  if(stage!==(live?.stage||null)){
-   stage=live?.stage||null;cached='';frame=base
-   if(stage){
-    frame=base+stage.mesh.byteLength+stage.lights.byteLength
-    reserve(frame)
-    new Float32Array(memory.buffer,base,stage.mesh.length).set(stage.mesh)
-    new Float32Array(memory.buffer,base+stage.mesh.byteLength,stage.lights.length).set(stage.lights)
-   }
-  }
+  const origin=parkEye(eye,live)
   const actors=frame+8*w*h,shadows=live?.shadows
   const mask=actors+Math.max(live?.byteLength||0,shadows?.byteLength||0)
   reserve(mask+(shadows?.length?4*w*h:0))
@@ -154,7 +153,7 @@ export async function renderer(canvas,sky,world){
   // WASM mode 2 is reserved for overlays. A sprint also uses the value 2
   // in the movement state, but it needs a fresh scene depth buffer.
   const mode=moving?1:0
-  const key=interior?'':[w,h,f,...eye,...rot,mode].join(',')
+  const key=interior?'':[w,h,f,...origin,...rot,mode].join(',')
   const data=new Uint8Array(memory.buffer,frame,w*h*8)
   if(key&&cached===key) data.set(copy)
   else{
@@ -162,8 +161,7 @@ export async function renderer(canvas,sky,world){
    else if(interior)new Uint32Array(memory.buffer,frame,w*h).fill(0xff181029)
    else{
     pixels.set(sky.getContext('2d').getImageData(0,0,w,h).data)
-    if(stage)render(frame,frame+w*h*4,tex,base,stage.mesh.length/27,base+stage.mesh.byteLength,stage.lights.length/7,w,h,f,...eye,...rot,0,mode)
-    else render(frame,frame+w*h*4,tex,tri,mesh.length/27,light,lights.length/7,w,h,f,...eye,...rot,groups,mode)
+    render(frame,frame+w*h*4,tex,tri,mesh.length/27,light,lights.length/7,w,h,f,...origin,...rot,groups,mode)
     if(!copy||copy.length!==data.length)copy=new Uint8Array(data.length)
     copy.set(data);cached=key
    }

@@ -9,12 +9,23 @@ export const winterModes=[
 export const barricades=[
  [-3,10.1,1.22,.29,-.22,1.72,'snow'],[3,10.1,1.22,.29,.22,1.72,'snow'],
  [-3,14.5,1.15,.28,.22,1.65,'wood'],[3,14.5,1.15,.28,-.22,1.65,'wood'],
- [-8.8,13.5,.62,.62,0,1.48,'wood'],[8.8,13.5,.62,.62,0,1.48,'wood'],
+ [-8.8,13.5,.62,.62,0,.82,'wood'],[8.8,13.5,.62,.62,0,.82,'wood'],
  [-1.5,-11,1.1,.34,.4,1.87,'snow'],[1.5,-16,1.1,.34,-.4,1.87,'snow'],
  [-8,0,.7,.7,0,1.8,'wood'],[8,0,.7,.7,0,1.8,'wood']
 ]
 export const fieldBounds=[...parkBounds,...barricades]
-// Dedicated playgrounds use their own local coordinates and collision geometry.
+// Match rules use metres relative to each court. The park uses a shared origin.
+export const courts=[
+ {mode:'battle',x:22,z:46,side:1,place:'Twin Forts',title:'Snowball Battle'},
+ {mode:'freeze',x:-23.5,z:46,side:-1,place:'Aurora Run',title:'Freeze Tag'}
+]
+export function southPath(x,z){
+ if(z<19.8)return false
+ const u=Math.abs(x)
+ if(z<=47.14&&u>=4.25&&u<=6.55)return true
+ if(Math.abs(z-46)<1.14&&u>=5&&u<=8)return true
+ return courts.some(c=>Math.hypot(x-c.x,z-c.z)<=grounds[c.mode].radius)
+}
 const forts=[],aurora=[]
 for(const side of [-1,1]){
  for(const end of [-1,1]){
@@ -25,14 +36,41 @@ for(const side of [-1,1]){
    [side*10.8,end*3.3,.78,1.68,-side*end*.44,1.8,'crystal'])
  }
  forts.push([side*10.4,0,.55,2.55,0,1.77,'fort'],
-  [0,side*5.6,1.38,.46,0,1.22,'wood'])
- aurora.push([0,side*9.7,2.08,.52,0,1.44,'crystal'],
+  [0,side*5.6,1.38,.46,0,.84,'wood'])
+ aurora.push([0,side*9.7,2.08,.52,0,.78,'ice'],
   [side*2.25,0,.68,1.75,0,1.64,'crystal'])
 }
 export const grounds={
  hide:{obstacles:fieldBounds,radius:21.5},
  battle:{obstacles:forts,radius:15},
  freeze:{obstacles:aurora,radius:16.5}
+}
+// Height at the avatar's boots. Keep walls and non-flat props impassable.
+// The bench back, armrests and sofa back have separate profiles from the seat.
+export function surfaceAt(x,z,blocks){
+ let top=0
+ for(const [u,v,w,d,a,h,kind] of blocks){
+  const dx=x-u,dz=z-v
+  if(Math.abs(dx)>w+(d||0)+.22||Math.abs(dz)>w+(d||0)+.22)continue
+  if(!d){
+   if(dx*dx+dz*dz<(w+.21)**2)return Infinity
+   continue
+  }
+  const i=dx*Math.cos(a)-dz*Math.sin(a),j=dx*Math.sin(a)+dz*Math.cos(a)
+  const pad=typeof h==='number'?.115:.2
+  if(Math.abs(i)>=w+pad||Math.abs(j)>=d+pad)continue
+  if(typeof h!=='number'||kind==='crystal'||kind==='fort')return Infinity
+  let y=h
+  if(kind==='bench'){
+   if(j<-.16)return Infinity
+   if(Math.abs(Math.abs(i)-1.22)<.145)y=.85
+  }else if(kind==='sofa'){
+   if(i*Math.sign(u)>.19)return Infinity
+   if(Math.abs(j)>d-.31)y=.89
+  }else if(['wood','snow','ice'].includes(kind))y+=.052
+  top=Math.max(top,y)
+ }
+ return top
 }
 export function obstruction(x,z,r,blocks,y=0){
  for(const [u,v,w,d,a,h] of blocks){
@@ -45,14 +83,17 @@ export function obstruction(x,z,r,blocks,y=0){
  }
  return false
 }
-export function fieldClear(x,z,mode='hide'){
+export function fieldClear(x,z,mode='hide',y=0){
  const {radius,obstacles}=grounds[mode]
- return Math.hypot(x,z)<=radius&&!obstruction(x,z,.2,obstacles)
+ return Math.hypot(x,z)<=radius&&surfaceAt(x,z,obstacles)<=y+.001
 }
 export function reachable(a,b,r=.2,mode='hide'){
  const n=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.12)
  for(let i=1;i<=n;i++){
-  if(obstruction(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n,r,grounds[mode].obstacles,r<.1?1.04:0))return false
+  const x=a.x+(b.x-a.x)*i/n,z=a.z+(b.z-a.z)*i/n
+  if(r<.1){
+   if(obstruction(x,z,r,grounds[mode].obstacles,1.04+Math.min(a.y||0,b.y||0)))return false
+  }else if(surfaceAt(x,z,grounds[mode].obstacles)>Math.max(a.y||0,b.y||0)+.001)return false
  }
  return true
 }
