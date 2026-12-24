@@ -8,7 +8,7 @@ import {orbit,ease} from './camera.js'
 import './icons.js'
 import {createVoice} from './voice.js'
 import {ParkSession} from './network.js'
-import {build,liveMesh,palette,cabinObstacles,cabinSeats} from './world.js'
+import {build,liveMesh,palette,cabinObstacles,cabinSeats,cabinPoint} from './world.js'
 import {paintSign,hitsSign,present,message,qrLabel} from './gifts.js'
 import {renderer} from './renderer.js'
 const $=s=>document.getElementById(s),canvas=$('park'),sky=$('sky'),flakes=$('flakes')
@@ -29,18 +29,18 @@ function project(x,y,z,f,w,h){
  return [w/2+(x*c-z*s)*k,h/2-(y*cp-d*sp)*k,k]
 }
 function disc(c,x,y,r,col){c.beginPath();c.fillStyle=col;c.arc(x,y,r,0,T);c.fill()}
-function skyPaint(){
+function skyPaint(heading=yaw){
  let c=skyCtx,hor=H/2+F*Math.tan(shownPitch)
  let g=c.createLinearGradient(0,hor-F*.95,0,hor+.02*F)
  for(let [p,k] of [[0,'#01061a'],[.34,'#05102a'],[.67,'#102957'],[.9,'#37609b'],[1,'#7590b1']])g.addColorStop(p,k)
  c.fillStyle=g;c.fillRect(0,0,W,H)
  // The northern sky has curtains of green light.
  const now=reduced?0:performance.now()/1000
- let dir=Math.cos(yaw-2.95)
+ let dir=Math.cos(heading-2.95)
  if(dir>.16){
   c.save();c.globalCompositeOperation='lighter'
   for(let j=0;j<2;j++)for(let x=0;x<W;x+=5){
-   let a=x/W*7+yaw*2
+   let a=x/W*7+heading*2
    let y=hor-F*(.43+.054*sin(a*1.24+j+now*.13)+.02*sin(a*2.85)+j*.09)
    let band=c.createLinearGradient(0,y-F*.31,0,y+F*.043)
    band.addColorStop(0,'#10ffff00');band.addColorStop(.85,j?'#777aff48':'#32fbac50');band.addColorStop(1,'#27ffde00')
@@ -969,6 +969,16 @@ function cameraPosition(t,height){
  boom=followCamera(me,games.active()?grounds[games.game().mode]:world,{yaw,pitch:aiming&&third?min(-.17,pitch):pitch,distance:dist,side:aiming&&third?hand:shoulder,first:!third},reduced?1:dt,boom)
  cam=boom.eye;shownPitch=boom.angle
 }
+// Only draw across an open threshold. Room coordinates stay local for
+// collision, input and networking. The depth buffer masks the walls.
+function sharesView(p){
+ if(p.zone===me.zone)return true
+ if(me.zone&&p.zone||games.active()||race.active())return false
+ const id=me.zone||p.zone,d=world.doors[id-1]
+ if(!homes[id]?.swing||!d)return false
+ const outside=me.zone?p:me
+ return (outside.x-d.x)*sin(d.a)+(outside.z-d.z)*cos(d.a)>-2.55
+}
 let lastRenderQuality=false,lastMotion=-Infinity
 function render(moving,t){
  const show=showcase()
@@ -991,9 +1001,14 @@ function render(moving,t){
  if(dressing&&tab===0)paintIcons()
  cameraPosition(t,height)
  F=focal(W,H);rot=[sin(yaw),cos(yaw),sin(shownPitch),cos(shownPitch)]
- const skyKey=[...cam,...rot,W,H,F].join(',')
- if(skyKey!==prevSky||engine.gpu&&!closeUp&&!reduced&&t-lastSky>125){skyPaint();prevSky=skyKey;lastSky=t}
- let zone=show?0:me.zone,actors=[]
+ const zone=show?0:me.zone,actors=[],door=world.doors[zone-1]
+ const eye=zone?cabinPoint(door,...cam):cam,heading=zone?yaw-door.a:yaw
+ const viewRot=zone?[sin(heading),cos(heading),rot[2],rot[3]]:rot
+ const skyKey=[...eye,...viewRot,W,H,F].join(',')
+ if(skyKey!==prevSky||engine.gpu&&!closeUp&&!reduced&&t-lastSky>125){
+  const localRot=rot;rot=viewRot;skyPaint(heading);rot=localRot
+  prevSky=skyKey;lastSky=t
+ }
  if(show){
   // Project the turntable into the area beside the form, or above it on phones.
   const bar=$('tryOn'),narrow=portrait||height<540
@@ -1013,9 +1028,10 @@ function render(moving,t){
    motion:previewPose(action,clock),outfit:dressing?draft:me.outfit})
  }else{
   if((third||race.podium())&&boom?.closeView!==me.id&&!race.watching()&&(!games.active()||games.player().visible))actors.push({...me,range:-2})
-  for(let g of others.values())if(!(race.trial()&&g.z<-37)&&g.id!==boom?.closeView&&g.zone===me.zone&&hypot(g.x-cam[0],g.z-cam[2])>.38){
-   let dx=g.x-cam[0],dz=cam[2]-g.z,d=dx*sin(yaw)+dz*cos(yaw)
-   if(d>-.7&&abs(dx*cos(yaw)-dz*sin(yaw))<max(d,0)*W/F+.92)actors.push({...g,range:hypot(dx,dz)})
+  for(let g of others.values())if(!(race.trial()&&g.z<-37)&&g.id!==boom?.closeView&&sharesView(g)){
+   const pos=g.zone?cabinPoint(world.doors[g.zone-1],g.x,g.y,g.z):[g.x,g.y,g.z]
+   const dx=pos[0]-eye[0],dz=eye[2]-pos[2],d=dx*viewRot[0]+dz*viewRot[1],range=hypot(dx,dz)
+   if(range>.32&&d>-.7&&abs(dx*viewRot[1]-dz*viewRot[0])<max(d,0)*W/F+.92)actors.push({...g,range})
   }
  }
  // Use radial distance and keep the local avatar out of the guest budget.
@@ -1047,8 +1063,8 @@ function render(moving,t){
   defocused=engine.gpu?null:skyCtx.getImageData(0,0,W,H).data
   backgroundKey=skyKey
  }else if(!closeUp){backgroundKey='';defocused=null}
- const live=liveMesh(actors,{zone,quality,preview:show,portrait:closeUp,first:!show&&!third&&!games.watching()&&!race.watching()&&!race.podium()?me:null,eye:cam,...homes[zone],found,steps:steps.filter(s=>t-s.at<28000),...volley,match:games.game()?.mode,homes,build:buildCount},t*.001)
- engine.draw(W,H,F,cam,rot,moving,live,zone||closeUp,defocused)
+ const live=liveMesh(actors,{zone,quality,preview:show,portrait:closeUp,first:!show&&!third&&!games.watching()&&!race.watching()&&!race.podium()?me:null,eye,direction:[viewRot[0],viewRot[1],W/(2*F)],...homes[zone],found,steps:steps.filter(s=>t-s.at<28000),...volley,match:games.game()?.mode,homes,build:buildCount},t*.001)
+ engine.draw(W,H,F,eye,viewRot,moving,live,closeUp||!!zone&&!homes[zone].swing,defocused)
  dirty=false
 }
 function updateLabels(){
@@ -1207,10 +1223,10 @@ function animate(t){
   if(!me.zone&&!me.seat&&me.move)clearHint=t
   for(let g of others.values()){
    let dest=g.target
-   if(g.zone!==me.zone){Object.assign(g,dest);continue}
+   if(!sharesView(g)){Object.assign(g,dest);g.motion=null;continue}
    if(!g.motion)updatePose(g,0)
    if(advancePose(g,dt,t))move=true
-   if(updatePose(g,dt,!games.active()&&hypot(g.x-me.x,g.z-me.z)<9?steps:null,t))move=true
+   if(updatePose(g,dt,g.zone===me.zone&&!games.active()&&hypot(g.x-me.x,g.z-me.z)<9?steps:null,t))move=true
   }
   if(me.y>(me.floor||0)||snowballs.animating())move=true
   const smooth=reduced?1:dt

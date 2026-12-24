@@ -272,3 +272,40 @@ test('all eight cabins admit walking through open doors only, in both directions
   home.open=true;assert.ok(exit());assert.equal(pos.zone,0)
  }
 })
+
+import {cabinPoint} from '../public/world.js'
+// Intersect an eye-level line with the actual rendered triangles in the doorway.
+// This catches a solid wall or scenery panel even if walking through still works.
+function sightline(mesh,door){
+ const [x,y,z]=cabinPoint(door,0,1.56,0),c=Math.cos(door.a),s=Math.sin(door.a)
+ const hits=[]
+ const side=i=>(mesh[i]-x)*c-(mesh[i+2]-z)*s
+ const depth=i=>(mesh[i]-x)*s+(mesh[i+2]-z)*c
+ for(let i=0;i<mesh.length;i+=27){
+  const j=i+9,k=i+18
+  const a=mesh[i+1]-y,b=mesh[j+1]-y,g=mesh[k+1]-y
+  if(Math.min(a,b,g)>0||Math.max(a,b,g)<0)continue
+  const u=side(i),v=side(j),w=side(k)
+  const A=v*g-w*b,B=w*a-u*g,C=u*b-v*a,total=A+B+C
+  if(Math.abs(total)<1e-8||Math.min(A/total,B/total,C/total)<-1e-6)continue
+  hits.push((A*depth(i)+B*depth(j)+C*depth(k))/total)
+ }
+ return hits
+}
+test('every open cabin has a clear sightline between the hearth and the park in both views',()=>{
+ const homes=Array.from({length:9},(_,id)=>({style:id%4,on:true,swing:0}))
+ const threshold=d=>d>-.2&&d<5.95
+ for(const door of world.doors){
+  const id=door.id,scene={homes,steps:[],balls:[],found:new Set(),build:0}
+  assert.ok(!sightline(world.mesh,door).some(threshold),'park geometry covers door '+id)
+  for(const zone of [0,id]){
+   for(const swing of [0,1]){
+    homes[id].swing=swing
+    const hits=sightline(liveMesh([],{...scene,zone,swing},1),door)
+    assert.equal(hits.some(threshold),!swing,'door '+id+' zone '+zone+' swing '+swing)
+    if(swing)assert.ok(hits.some(z=>z< -2&&z> -3),'missing fireplace behind door '+id)
+   }
+  }
+  homes[id].swing=0
+ }
+})

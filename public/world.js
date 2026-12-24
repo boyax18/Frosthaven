@@ -177,7 +177,16 @@ function lodge(x,z,a){
  const f=local(x,0,z,a),wood=[114,59,38],trim=[84,38,25],roof=[49,39,44]
  let bx=(u,v,w,dx,dy,dz,k,m=2)=>box(f(u,v,w),dx,dy,dz,k,a,m)
  bx(0,.18,0,7.48,.46,6.53,[94,90,104],3)
- for(let j=0;j<16;j++)bx(0,.46+j*.203,0,7.19+(j%2)*.08,.205,6.24,mul(wood,R(.75,1.12)),2)
+ // The logs form a hollow shell. Leave the front open up to the lintel.
+ for(let j=0;j<16;j++){
+  const y=.46+j*.203,w=7.19+(j%2)*.08,k=mul(wood,R(.75,1.12))
+  bx(0,y,-3.09,w,.205,.06,k)
+  for(const side of [-1,1]){
+   bx(side*(w/2-.035),y,0,.07,.205,6.24,k)
+   if(j<12)bx(side*(w+1.26)/4,y,3.09,(w-1.26)/2,.205,.06,k)
+  }
+  if(j>=12)bx(0,y,3.09,w,.205,.06,k)
+ }
  for(let j=0;j<13;j++)bx(0,3.68+j*.196,0,7.24*(1-j/13),.2,6.24,mul(wood,R(.8,1.26)),2)
  for(let side of [-1,1]){
   for(let z of [-3.1,3.1])bx(3.57*side,1.9,z,.24,3.6,.24,trim)
@@ -213,11 +222,8 @@ function lodge(x,z,a){
   }
   windowAt(f(0,4.53,3.15*side),a+(side===1?0:PI),1.1,1.04)
  }
- bx(0,1.52,3.21,1.52,2.43,.24,[65,31,25])
- bx(0,1.52,3.34,1.26,2.29,.03,[64,32,21])
- bx(0,1.65,3.36,1.06,1.96,.02,[149,73+R(0,44),34])
- bx(0,.55,3.37,1.2,.39,.02,[217,133,53])
- glow(f(0,2.12,3.66),[136,69,13],2.11)
+ // Keep the seeded wood variation independent of the number of visible rooms.
+ doors[doors.length-1].sill=[149,73+R(0,44),34]
  bx(0,.156,3.72,4.46,.31,1.31,wood);bx(0,.093,4.59,2.32,.18,.53,wood)
  for(let s of [-1,1]){
   bx(1.93*s,1.78,4.04,.16,3.1,.16,wood)
@@ -416,6 +422,24 @@ export function build(){
  beyondPond=true
  const board=arena({atlas,quad,box,tri,beam,taper,sphere,glow,obstacles,garland,local,bench,lamp,spruce,pool,R})
  extendPark()
+ // Clip back the handful of spruce branches that used to grow into solid cabins.
+ const rooms=doors.map(d=>[...cabinPoint(d,0,0,0),sin(d.a),cos(d.a)])
+ for(let i=0;i<len;i+=9){
+  if(buf[i+8]<9||buf[i+8]>11||buf[i+1]>3.66)continue
+  for(const [x,,z,s,c] of rooms){
+   const u=buf[i]-x,v=buf[i+2]-z
+   if(abs(u)>5||abs(v)>5)continue
+   const localX=u*c-v*s,localZ=u*s+v*c
+   if(abs(localX)>3.56||abs(localZ)>3.1)continue
+   if(abs(localX)-3.56>abs(localZ)-3.1){
+    const offset=Math.sign(localX)*3.57-localX
+    buf[i]+=offset*c;buf[i+2]-=offset*s
+   }else{
+    const offset=Math.sign(localZ)*3.11-localZ
+    buf[i]+=offset*s;buf[i+2]+=offset*c
+   }
+  }
+ }
  const mesh=buf.slice(0,len),lights=new Float32Array(bulbs)
  buf=new Float32Array(27*18000);bulbs=[];len=0
  return {atlas,board,mesh,lights,obstacles,seats,doors,places,hidden}
@@ -435,7 +459,7 @@ function attractions(){
   beam([a,.082,z],[a+R(-.35,.35),.082,z+R(.22,.58)],.008,[197,218,249],3)
  }
  for(let k of [-1,1]){
-  const x=-12,z=4.32*k,a=k===1?PI:0,f=local(x,0,z,a)
+  const x=k<0?-13.6:-12,z=k<0?-1.35:4.32,a=k===1?PI:0,f=local(x,0,z,a)
   let wood=[118,60,32]
   box(f(0,.51,0),3.28,1.02,1.16,wood,a,2)
   box(f(0,1.06,0),3.5,.105,1.45,[183,111,46],a,2)
@@ -465,26 +489,54 @@ const color=(i,n)=>palette[i][n].slice(1).match(/../g).map(t=>parseInt(t,16))
 const modelTools={vertex,local,box,sphere,beam,color}
 export const cabinSeats=[[-2.48,0,PI/2],[-2.48,-.9,PI/2],[-2.48,.9,PI/2],[2.54,-.58,-PI/2],[2.54,.58,-PI/2]]
 export const cabinObstacles=[[-2.56,0,.56,1.73,0,.572,'sofa'],[2.64,0,.54,1.32,0,.572,'sofa'],[0,-3.1,1.39,.68,0],[0,.14,.77,.53,0,.551,'table'],[-3,-2.72,.72],[3.1,2.5,.58]]
-function doorLeaf(f,a,amount,inside){
- const side=inside?-1:1,h=inside?1.31:1.52
- const angle=a-amount*PI*.48
- const hinge=local(...f(-side*.625,h,0),angle)
- const piece=(x,y,z,w,t,d,c,m=2)=>box(hinge(x+side*.625,y,side*z),w,t,d,c,angle,m)
- piece(0,0,0,1.25,inside?2.55:2.32,.075,[90,43,24])
- for(let j=-3;j<=3;j++)piece(.177*j,0,.045,.166,inside?2.54:2.31,.042,[139,63,32])
- piece(0,.49,.08,.75,.86,.064,[66,32,19])
- piece(0,.49,.121,.63,.73,.028,inside?[86,145,218]:[355,194,72],4)
- piece(0,.49,.14,.055,.76,.046,iron)
- piece(0,.49,.14,.68,.05,.046,iron)
- sphere(hinge(side*1.085,-.19,side*.124),.065,gold,7,true)
+// The room simulation uses local metres. Render its camera, contents and
+// occupants with the same similarity transform so parallax works both ways.
+const roomScale=.84,roomFloor=.44
+export function cabinPoint(d,x,y,z){
+ const u=x*roomScale,v=z*roomScale-5.6,c=cos(d.a),s=sin(d.a)
+ return [d.x+c*u+s*v,roomFloor+y*roomScale,d.z-s*u+c*v]
 }
-function inside(style,on,time,swing){
+function placeRoom(vertices,start,d){
+ const [x,y,z]=cabinPoint(d,0,0,0),c=roomScale*cos(d.a),s=roomScale*sin(d.a)
+ for(let i=start;i<vertices.length;i+=9){
+  const u=vertices[i],v=vertices[i+2]
+  vertices[i]=x+c*u+s*v
+  vertices[i+1]=y+vertices[i+1]*roomScale
+  vertices[i+2]=z-s*u+c*v
+ }
+}
+function doorLeaf(d,amount){
+ // The frame is part of the door, including when the closed room skips the park.
+ const frame=local(d.x,0,d.z,d.a),trim=[84,38,25]
+ for(const side of [-1,1])box(frame(side*.69,1.56,-2.46),.14,2.46,.4,trim,d.a,2)
+ box(frame(0,2.76,-2.46),1.52,.2,.4,trim,d.a,2)
+ box(frame(0,.369,-2.42),1.42,.132,.6,d.sill,d.a,2)
+ // One hinge and one panel serve both sides of the doorway.
+ const angle=d.a-amount*PI*.49
+ const hinge=local(...frame(-.625,1.54,-2.21),angle)
+ const piece=(x,y,z,w,t,depth,c,m=2)=>box(hinge(x+.625,y,z),w,t,depth,c,angle,m)
+ piece(0,0,0,1.26,2.32,.075,[90,43,24])
+ for(const side of [-1,1]){
+  for(let j=-3;j<=3;j++)piece(.177*j,0,side*.045,.166,2.31,.042,[139,63,32])
+  piece(0,.49,side*.08,.75,.86,.064,[66,32,19])
+  piece(0,.49,side*.121,.63,.73,.028,side<0?[86,145,218]:[355,194,72],4)
+  piece(0,.49,side*.14,.055,.76,.046,iron)
+  piece(0,.49,side*.14,.68,.05,.046,iron)
+  sphere(hinge(1.085,-.19,side*.124),.065,gold,7,true)
+ }
+}
+function inside(style,on,time){
  const wood=[157,85,47],trim=[82,46,33],glass=[53,98,148],rug=[red,[27,133,116],[96,86,175],[211,127,43]][style]
  let begin=len
  box([0,-.11,0],8,.2,7.3,wood,0,2);box([0,3.75,0],8,.21,7.3,trim,0,2)
  for(let j=0;j<4;j++){
   let a=j*PI/2,dep=j%2?4:3.62,f=local(0,0,0,a)
-  for(let k=0;k<14;k++)box(f(0,.131+k*.26,dep),8.21,.253,.145,k%2?wood:mul(wood,1.12),a,2)
+  for(let k=0;k<14;k++){
+   const y=.131+k*.26,col=k%2?wood:mul(wood,1.12)
+   if(j===0&&k<11){
+    for(const side of [-1,1])box(f(side*2.425,y,dep),3.35,.262,.145,col,a,2)
+   }else box(f(0,y,dep),8.21,.262,.145,col,a,2)
+  }
   for(let i of [-1,1]){
    box(f(i*2,1.96,dep-.101),1.61,1.77,.14,trim,a)
    box(f(i*2,1.96,dep-.198),1.392,1.556,.079,glass,a)
@@ -499,11 +551,11 @@ function inside(style,on,time,swing){
    sphere(f(i*.3,y,dep-.25),.052,on?[540,325,87]:iron,5)
   }
  }
- box([0,1.32,3.46],1.44,2.66,.19,trim,0,2)
- box([0,1.31,3.34],1.24,2.56,.06,[45,74,130])
- box([0,.37,3.29],1.24,.66,.035,[151,185,237],0,1)
- for(let j=-1;j<=1;j++)taper([j*.356,.54,3.25],1.19-.41*abs(j),.193,.006,[24,64,66],5)
- doorLeaf(local(0,0,3.21),0,swing||0,true)
+ for(const side of [-1,1])box([side*.82,1.38,3.54],.17,2.84,.29,trim,0,2)
+ box([0,2.765,3.54],1.81,.24,.29,trim,0,2)
+ box([0,-.055,3.78],1.52,.11,.56,wood,0,2)
+ box([-1.727,1.42,3.428],.189,.29,.095,snow)
+ box([-1.727,1.42,3.371],.104,.149,.047,on?gold:iron)
  box([0,.003,0],4.11,.021,4.13,rug,0,4)
  for(let j of [-1,1]){
   box([0,.019,j*1.916],3.83,.01,.046,gold)
@@ -735,12 +787,26 @@ function playground(mode){
 export function liveMesh(players,scene,t){
  activeStage=playground(scene.match)
  frame++;len=0;beginShadows()
- if(scene.zone)inside(scene.style,scene.on,t,scene.swing)
- else if(!scene.portrait&&!activeStage){
-  if(scene.homes)for(const d of doors){
-   const f=local(d.x,0,d.z,d.a)
-   doorLeaf(local(...f(0,0,-2.17),d.a),d.a,scene.match?0:scene.homes?.[d.id]?.swing||0,false)
+ if(!scene.portrait&&!activeStage&&(scene.zone||scene.homes))for(const d of doors){
+  const own=scene.zone===d.id,home=scene.homes?.[d.id]||(own?scene:null)
+  const swing=scene.match||scene.preview?0:home?.swing||0
+  if(scene.zone&&!own&&!scene.swing)continue
+  doorLeaf(d,swing)
+  if(!own&&(!swing||!home))continue
+  if(!own&&scene.eye){
+   const dx=scene.eye[0]-d.x,dz=scene.eye[2]-d.z
+   if(dx*sin(d.a)+dz*cos(d.a)<-2.55)continue
+   if(scene.direction){
+    const [s,c,span]=scene.direction
+    const depth=dz*c-dx*s
+    if(depth< -3||abs(dx*c+dz*s)>max(0,depth)*span+4)continue
+   }
   }
+  const start=len
+  inside(home.style,home.on,t)
+  placeRoom(buf.subarray(0,len),start,d)
+ }
+ if(!scene.zone&&!scene.portrait&&!activeStage){
   for(let p of hidden)if(!scene.found.has(p.id)){
    let y=.38+.035*sin(t*2+p.x)
    box([p.x,y,p.z],.452,.46,.452,[88,54,166]);box([p.x,y,p.z],.08,.493,.476,gold)
@@ -761,29 +827,29 @@ export function liveMesh(players,scene,t){
  }
  // A first-person player still blocks light. Build a low-detail body
  // for projection only, then discard its triangles before the colour pass.
- if(scene.first){
-  const player=scene.first
-  const p={...player,full:false,distant:true,air:Math.max(0,player.y-(player.floor||0)),y:player.y+(player.floor?0:scene.zone||player.seat?0:ground(player.x,player.z))}
-  const light=lamplight(p.x,p.z,scene.zone),start=len
-  character(p,t,scene,light,modelTools)
+ function actor(player,shadowOnly){
+  const zone=player.zone||0
+  const p={...player,air:Math.max(0,player.y-(player.floor||0)),
+   y:player.y+(zone||player.floor||player.seat||scene.portrait?0:ground(player.x,player.z))}
+  const light=lamplight(p.x,p.z,zone),start=len,shadowStart=shadowMesh().length
+  let lighting=scene
+  if(zone&&scene.eye){
+   const d=doors[zone-1],dx=scene.eye[0]-d.x,dz=scene.eye[2]-d.z
+   lighting={...scene,eye:[(dx*cos(d.a)-dz*sin(d.a))/roomScale,(scene.eye[1]-roomFloor)/roomScale,(dx*sin(d.a)+dz*cos(d.a)+5.6)/roomScale]}
+  }
+  if(shadowOnly)character({...p,full:false,distant:true},t,lighting,light,modelTools)
+  else drawPlayer(p,t,lighting,light,players.length)
   fitHeight(p,start)
-  projectShadow(p,buf,start,len,light,ground,scene.zone)
-  len=start
+  if(!shadowOnly)lightCloth(start,light,zone,scene.homes?.[zone]?.on??scene.on)
+  if(!scene.portrait)projectShadow(p,buf,start,len,light,ground,zone)
+  if(zone){
+   if(!shadowOnly)placeRoom(buf.subarray(0,len),start,doors[zone-1])
+   placeRoom(shadowMesh(),shadowStart,doors[zone-1])
+  }else if(!shadowOnly&&scene.quality!=='Low')reflect(p,scene.eye,start,len)
+  if(shadowOnly)len=start
  }
- for(const player of players){
-  const p=scene.zone?player:{...player,air:Math.max(0,player.y-(player.floor||0)),y:player.y+(player.floor?0:player.seat||scene.portrait?0:ground(player.x,player.z))}
-  const light=lamplight(p.x,p.z,scene.zone)
-  const start=len
-  drawPlayer(p,t,scene,light,players.length)
-  fitHeight(p,start)
-  lightCloth(start,light,scene.zone,scene.on)
-  if(!scene.portrait)projectShadow(p,buf,start,len,light,ground,scene.zone)
-  if(!scene.zone&&scene.quality!=='Low')reflect(p,scene.eye,start,len)
- }
- if(scene.zone){
-  box([-1.727,1.42,3.428],.189,.29,.095,snow)
-  box([-1.727,1.42,3.371],.104,.149,.047,scene.on?gold:iron)
- }
+ if(scene.first)actor(scene.first,true)
+ for(const player of players)actor(player,false)
  if(scene.match==='hide'){
   for(const [x,z,w,d,a,h,material] of barricades){
    const wood=material==='wood'
