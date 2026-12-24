@@ -362,7 +362,7 @@ body.typing footer,body.typing #toolbox{display:none}
 #throw,#interact{touch-action:none;-webkit-touch-callout:none}
 .charging #throw{border-color:var(--gold);background:#926319;box-shadow:0 0 0 5px #ffdd8844}
 #throw{width:52px;height:52px;color:#fff;border-color:#b2e3ff8a}
-#throw:after{content:'Hold Q';position:absolute;top:-24px;white-space:nowrap;text-shadow:0 2px 4px #000;font-weight:600;font-size:.78rem}
+#throw:after{content:'Hold T';position:absolute;top:-24px;white-space:nowrap;text-shadow:0 2px 4px #000;font-weight:600;font-size:.78rem}
 #talk{position:relative}
 #unread{position:absolute;top:-6px;right:-5px;padding:2px 5px;min-width:18px;font:bold 12px system-ui;color:#071937;background:var(--gold);border-radius:13px}
 #chatbox{left:clamp(12px,3vw,45px);transform:none;flex-direction:column;width:min(385px,94vw);max-height:72dvh;padding:12px;border-radius:21px}
@@ -392,7 +392,7 @@ body.typing footer,body.typing #toolbox{display:none}
  #content .gameCard span{font-size:.65rem}
  #dialog:has(.winterScore),#dialog:has(#joinWinter){max-height:84dvh}
 }
-@media(pointer:coarse),(max-width:680px){#throw:after{content:'Hold & aim'}}
+@media(pointer:coarse),(max-width:680px){#throw:after{content:'Hold & aim';right:3px}}
 @media(max-height:500px){#charge{bottom:30px;width:185px}#cancelThrow{bottom:118px}#chatLog{height:28dvh}#chatbox{gap:4px}}
 
 /* The waiting area stays playable with one-tap lobby controls. */
@@ -432,10 +432,11 @@ body:has(#dialog:not([hidden])) #lobbyTools,.typing #lobbyTools{display:none}
 #chatbox input::placeholder{color:#c3d3e6}
 #chatbox input{min-width:0}
 #chatbox button:hover{background:#234167}
-#crouch,.competing #crouch{display:none}
+#crouch,#crawl,.competing #crouch,.competing #crawl{display:none}
 @media(pointer:coarse),(max-width:680px){
- #crouch{display:flex;height:44px;width:48px;position:absolute;bottom:61px;right:0;font-size:.76rem;touch-action:manipulation}
- #crouch[aria-pressed=true],#sprint[aria-pressed=true]{background:#155453;color:#c6ffee;border-color:#89f1e0}
+ #crouch,#crawl{display:flex;height:44px;width:48px;position:absolute;bottom:61px;right:0;font-size:.76rem;touch-action:manipulation}
+ #crawl{right:54px}
+ #crawl[aria-pressed=true],#crouch[aria-pressed=true],#sprint[aria-pressed=true]{background:#155453;color:#c6ffee;border-color:#89f1e0}
 }
 @media(max-width:360px){
  #mobileActions{gap:4px;right:9px}

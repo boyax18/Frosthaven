@@ -32,7 +32,7 @@ Follow the two lit boardwalks beside Cabin 5. Walk into Twin Forts for Snowball 
 
 Choose Games or press R. Use a private room at entry for an invite-only match. Copy the room invite in the lobby and choose the same game. Each room has one concurrent lobby per mode. Select Ready up to start a five-second countdown once everyone is ready. Click the timer to check scores or leave. Results last up to a minute. Play again requests a rematch. Remaining players must agree before the next lobby opens. After one minute only players who opted in stay. Spectators can leave without affecting results.
 
-- In Snowball Battle at Twin Forts, hold Q and move the mouse, or hold and drag the snowball button. The dotted arc shows the path. Charge for 1.25 seconds for maximum range. Release to throw. Esc, right-click or dragging onto Cancel aborts the shot. Three hits cause a three-second respawn.
+- In Snowball Battle at Twin Forts, hold T and move the mouse, or hold and drag the snowball button. The dotted arc shows the path. Charge for 1.25 seconds for maximum range. Release to throw. Esc, right-click or dragging onto Cancel aborts the shot. Three hits cause a three-second respawn.
 - In Hide and Seek in Christmas Park, the seeker waits 30 seconds. Use E or tap Tag near a visible hider. Found hiders watch the seeker.
 - In Freeze Tag at Aurora Run, taggers freeze runners on contact. Hold E or the rescue prompt near a frozen runner for two seconds to free them.
 
@@ -48,7 +48,7 @@ Use E or the door prompt to open or close a cabin door from either side. Walk th
 
 Jump toward a low, flat surface with Space or Jump. Land on a bench, sofa, coffee table, gift box or low obstacle, then walk off or jump again.
 
-Toggle crouch with Z or Duck. Move normally to sneak. Hold Shift or toggle Run for a faster crouch walk or sprint. Jumping stands you up. Ice Race keeps its racing controls.
+Press C to duck or V to crawl. On touchscreens, tap Duck or Crawl. Repeat the same action to stand or switch directly between poses. Hold Shift or toggle Run to move faster. Jumping stands you up. Press Q to switch between first and third person, including during Ice Race. X enters shoulder view and swaps sides.
 
 Open Chat to switch Mic and Speaker independently. Both start off. Voice goes to listeners in the indicated channel. Match voice includes both teams even if you select team text chat. Spectators and active racers have separate channels. Closing Chat keeps voice active with quick controls on screen. The wave beside a name indicates speech. In Hide and Seek, speaking names appear without spatial markers during the round.
 

@@ -1,5 +1,5 @@
 function guest([id,name,zone,x,y,z,a,move,emote,seat,code,seen,low,floor=0]){
- return {id,name,zone,x,y,z,a,move,emote,seat,floor,crouch:low===1,outfit:Array.from(code,Number),seen}
+ return {id,name,zone,x,y,z,a,move,emote,seat,floor,crouch:low===1,crawl:low===2,outfit:Array.from(code,Number),seen}
 }
 export class ParkSession {
  constructor({room,state,onEvent,onStatus,onPlayers,onPose,onBusy,onError,onRenew,raceInput,onRace,gameInput,onGame,onSent,voice}){

@@ -547,14 +547,14 @@ const poseCache=new WeakMap()
 let frame=0
 function drawPlayer(p,t,scene,light,count){
  const m=p.motion
- const idle=m&&m.duck===+!!p.crouch&&!m.weight&&!m.gain&&!m.tuck&&!m.land&&!p.move&&!p.speaking&&m.fold===+!!p.seat
+ const idle=m&&m.crawl===+!!p.crawl&&m.duck===+!!p.crouch&&!m.weight&&!m.gain&&!m.tuck&&!m.land&&!p.move&&!p.speaking&&m.fold===+!!p.seat
  const stride=p.distant&&count>6?(count>20?3:2):1
  if(!m||scene.preview||scene.portrait||(!idle&&stride===1)){
   if(m)poseCache.delete(m)
   character(p,t,scene,light,modelTools)
   return
  }
- const old=poseCache.get(m),key=p.outfit.join('')+'-'+p.distant+'-'+p.full+'-'+p.economy
+ const old=poseCache.get(m),key=(p.crawl?'low':p.crouch?'duck':'up')+p.outfit.join('')+'-'+p.distant+'-'+p.full+'-'+p.economy
  const phase=(p.id?.charCodeAt(0)||0)%stride
  if(old&&old.key===key&&old.idle===idle&&abs(m.angle-old.a)<.08&&t>=old.t&&
     (idle?t-old.t<.16:t-old.t<.095&&frame%stride!==phase)){

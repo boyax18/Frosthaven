@@ -239,3 +239,21 @@ test('park visitors see the match inside its court without receiving match chat'
  assert.equal(park.guests.find(q=>q.id===a.id).z,46+a.z)
  assert.ok(!park.match&&!JSON.stringify(park).includes('Match only'))
 })
+
+test('crawl replaces duck in the lobby and lowers throw and target height',async t=>{
+ const {users,sync}=await fixture(t,'battle',2,false,false)
+ const a=users[0].id,b=users[1].id
+ const {match,guests}=await sync(a)
+ const pose={...guests.find(q=>q.id===a),round:match.round,rev:match.rev,crawl:true,crouch:true}
+ await sync(a,null,{},pose)
+ const p=(await sync(b)).guests.find(q=>q.id===a)
+ assert.ok(p.crawl&&!p.crouch)
+ const ball=launchBall(p,0,8,0,a)
+ assert.ok(ball.y>.36&&ball.y<.5)
+ const target={id:b,a:0,x:p.x,z:p.z-1,y:0,crawl:true}
+ assert.equal(traceBall(ball,0,.15,[],[target]).hit,target)
+ assert.ok(!traceBall({...ball,y:1.36},0,.15,[],[target]))
+ await sync(a,null,{},{...pose,crawl:false})
+ const duck=(await sync(b)).guests.find(q=>q.id===a)
+ assert.ok(duck.crouch&&!duck.crawl)
+})

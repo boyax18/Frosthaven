@@ -157,7 +157,7 @@ let others=new Map(),notes=[],wishes=[],gifts=read('gifts',[]),muted=new Set(),b
 let homes=Array.from({length:9},(_,id)=>({style:id%4,on:true,open:false,swing:0,seq:0})),recent='',seatOrigin=null,emoteEnd=0,boost=0,action=null,edit=false,selectedPlayer='',lastEvent=0,treeUntil=0,fireworks=[],lastSec=-1
 let noticeTimer
 function toast(s){$('notice').textContent=s;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').textContent='',3100)}
-function state(){if(games.active()&&games.origin())return games.origin().pose;let {x,y,z,a,move,seat,emote,zone,outfit,crouch,floor}=me;return race.snapshot({x,y,z,a,move,seat,emote,zone,outfit,crouch,floor})}
+function state(){if(games.active()&&games.origin())return games.origin().pose;let {x,y,z,a,move,seat,emote,zone,outfit,crouch,crawl,floor}=me;return race.snapshot({x,y,z,a,move,seat,emote,zone,outfit,crouch,crawl,floor})}
 // Blocked players remain anonymous physical participants in a match.
 function guestPose(p){
  if(games.active()){
@@ -166,7 +166,7 @@ function guestPose(p){
  }
  const old=others.get(p.id),prev=old?.target
  const q=receivePose(old,p,performance.now())
- if(old!==q||prev.floor!==p.floor||prev.crouch!==p.crouch||prev.name!==p.name||prev.x!==p.x||prev.z!==p.z||prev.y!==p.y||prev.a!==p.a||prev.move!==p.move||prev.emote!==p.emote||p.outfit.some((n,i)=>n!==prev.outfit[i]))dirty=true
+ if(old!==q||prev.floor!==p.floor||prev.crouch!==p.crouch||prev.crawl!==p.crawl||prev.name!==p.name||prev.x!==p.x||prev.z!==p.z||prev.y!==p.y||prev.a!==p.a||prev.move!==p.move||prev.emote!==p.emote||p.outfit.some((n,i)=>n!==prev.outfit[i]))dirty=true
  return q
 }
 function streamedPose(p){
@@ -204,8 +204,8 @@ function event(e){
   if(to===me.id){let gift=['a gold star','a Christmas stocking','a teddy bear','a box of chocolates'][n];gifts.push(nickname+' gave you '+gift);gifts=gifts.slice(-25);save('gifts',gifts);toast(gifts.at(-1))}
   if(who===me.id)toast('Gift delivered!')
  }else if(kind==='ball'&&age<2){
-  const [x,z,a,zone,range,y=0,crouch=false]=JSON.parse(content)
-  if(zone===me.zone&&who!==me.id)snowballs.add(launchBall({x,z,y,crouch},a,range,stamp,who))
+  const [x,z,a,zone,range,y=0,crouch=false,crawl=false]=JSON.parse(content)
+  if(zone===me.zone&&who!==me.id)snowballs.add(launchBall({x,z,y,crouch,crawl},a,range,stamp,who))
  }else if(kind==='build'){buildCount++;if(age<4)toast(nickname+' helped with the snowman!')}
  else if(kind==='tree'&&age<10){treeUntil=performance.now()+10000-age*1000;burst()}
  else if(kind==='decor'||kind==='switch'){
@@ -573,12 +573,12 @@ $('chatbox').onsubmit=e=>{
 }
 function emotes(){
  let p=dialog('emotes','Emotes')
- ;['Wave','Dance','Clap','Laugh','Bow'].forEach((v,i)=>btn(p,v,()=>{me.emote=i+1;emoteEnd=performance.now()+3800;me.a=angle(-yaw);close();net.poke()},'row'))
+ ;['Wave','Dance','Clap','Laugh','Bow'].forEach((v,i)=>btn(p,v,()=>{if(me.crawl)setStance();me.emote=i+1;emoteEnd=performance.now()+3800;me.a=angle(-yaw);close();net.poke()},'row'))
 }
 $('emote').onclick=emotes
 function travel(x,z,face,elevation=.02){
  if(games.active())return
- stand();close();stop();setCrouch(false)
+ stand();close();stop();setStance()
  Object.assign(me,{x,z,zone:0,a:angle(PI-face),seat:null,y:0,floor:0,move:0,emote:0})
  aim(face,elevation);lens=1;vx=vz=jumpV=0;dirty=true;net.poke()
 }
@@ -602,8 +602,8 @@ function guide(){
  ['Market','Take the left path for hot cocoa and festive outfits. Look for a snowman to build near the tree.'],
  ['Treasure hunt',found.size+' / 5 violet presents found. Look along paths and near the forest.'],
  ['Voice chat','Open Chat to turn your mic and speakers on or off separately. Voice is shared with everyone listening in the displayed channel, including both teams. A moving wave means someone is speaking.'],
- ['Controls','WASD to walk, Shift to run, Z to crouch or stand, Space to jump. Hold Shift while crouched to sneak faster. Drag to look or click to capture the mouse. Scroll or use + and − for distance. C switches first and third person. V toggles shoulder view. X swaps sides.'],
- ['With friends','Enter to chat, B for emotes and hold Q or drag the snowball button to aim. Release to throw. Open Players to invite, give gifts or manage chat. P takes you to photo mode.']
+ ['Controls','WASD to walk, Shift to run, C to duck, V to crawl, repeat either to stand, Space to jump. Hold Shift while crouched to sneak faster. Drag to look or click to capture the mouse. Scroll or use + and − for distance. Q switches first and third person. X enters shoulder view and swaps sides.'],
+ ['With friends','Enter to chat, B for emotes and hold T or drag the snowball button to aim. Release to throw. Open Players to invite, give gifts or manage chat. P takes you to photo mode.']
  ]){el(p,'div',heading,'label');el(p,'p',desc)}
  el(p,'p','Shared fireworks every midnight in Manila. Christmas in '+countdown()+'.')
 }
@@ -639,7 +639,7 @@ $('snap').onclick=()=>{
 }
 function home(slot=0){
  if(games.active())return
- setCrouch(false)
+ setStance()
  Object.assign(me,{x:[0,1.16,-1.16,2.32,-2.32][slot%5],z:10.86+Math.floor(slot/5)*1.045,y:0,floor:0,move:0,a:PI,zone:0,seat:null,emote:0})
  aim(0,.16);lens=1;jumpV=0;dirty=true;stop();net?.poke()
 }
@@ -648,7 +648,7 @@ function modeName(){return !third?'First person':shoulder?'Shoulder':'Third pers
 function updateMode(){
  $('viewName').textContent=modeName()
  $('view').setAttribute('aria-label','Camera view · '+modeName())
- $('view').title='Change camera view (C) · Shoulder (V)'
+ $('view').title='Change camera view (Q) · Shoulder (X)'
 }
 function camera(mode=third?'First person':'Third person'){
  third=mode!=='First person';shoulder=mode==='Shoulder'?hand:0
@@ -665,23 +665,25 @@ function stand(){
  if(me.seat&&seatOrigin){[me.x,me.z]=seatOrigin}
  me.seat=null;seatOrigin=null;dirty=true;net?.poke()
 }
-function setCrouch(value){
- me.crouch=value
- $('crouch').setAttribute('aria-pressed',String(value))
- $('crouch').textContent=value?'Stand':'Duck'
+function setStance(mode=''){
+ for(const id of ['crouch','crawl']){
+  me[id]=mode===id
+  $(id).setAttribute('aria-pressed',String(me[id]))
+  $(id).textContent=me[id]?'Stand':id==='crawl'?'Crawl':'Duck'
+ }
  dirty=true
 }
-function toggleCrouch(){
+function toggleStance(mode){
  if(!games.free()||race.active()||me.y>(me.floor||0)+.001||jumpV||panel||!$('chatbox').hidden)return
  if(me.seat)stand()
- setCrouch(!me.crouch);me.emote=0;net.poke()
+ setStance(me[mode]?'':mode);me.emote=0;net.poke()
 }
-$('crouch').onclick=toggleCrouch
+for(const id of ['crouch','crawl'])$(id).onclick=()=>toggleStance(id)
 function jump(){
  if(!games.free())return
  if(race.active()){race.jump();return}
  if(me.seat){stand();return}
- if(me.y<=(me.floor||0)+.001&&!jumpV){setCrouch(false);jumpV=5.72;me.emote=0;me.y+=.01;dirty=true;net.poke()}
+ if(me.y<=(me.floor||0)+.001&&!jumpV){setStance();jumpV=5.72;me.emote=0;me.y+=.01;dirty=true;net.poke()}
 }
 let doorAt=0
 function toggleDoor(d){
@@ -707,7 +709,7 @@ function crossing(){
  return false
 }
 function portal(d,enter){
- stand();setCrouch(false);me.emote=0;me.y=0;me.floor=0;jumpV=0
+ stand();setStance();me.emote=0;me.y=0;me.floor=0;jumpV=0
  if(enter){me.zone=d.id;me.x=0;me.z=1.95;me.a=PI;aim(0,-.11);toast('Pine cabin '+d.id+' · Approach a seat or the fire.')}
  else{me.zone=0;me.x=d.x;me.z=d.z;me.a=d.a;aim(PI-d.a,.025);me.a=d.a;toast('Back outside')}
  dirty=true;stop();net.poke()
@@ -716,7 +718,7 @@ const race=createRacing({me,net:()=>net,names:()=>others,panel:()=>panel,dialog,
  sign:(...args)=>{scoreboard(world.board,...args);engine.updateBoard(world.board);dirty=true},
  prepare:()=>{
   if(photo)photoMode()
-  close();unlock();stand();setCrouch(false);me.zone=0;me.emote=0;boost=0;jumpV=0;sprint=false;me.y=0;me.floor=0
+  close();unlock();stand();setStance();me.zone=0;me.emote=0;boost=0;jumpV=0;sprint=false;me.y=0;me.floor=0
   $('sprint').setAttribute('aria-pressed',false)
   clearTimeout(noticeTimer);$('notice').textContent='';dirty=true
  },
@@ -767,7 +769,7 @@ const games=createGames({visit:visitCourt,me,net:()=>net,others:()=>others,race,
  transition(){others.clear();boom=null;snowballs.clear();dirty=true},
  prepare(mode){
   if(photo)photoMode()
-  close();unlock();stand();setCrouch(false);snowballs.clear()
+  close();unlock();stand();setStance();snowballs.clear()
   const saved={pose:state(),view:[yaw,pitch,third,shoulder,lens],notes}
   notes=[];resetChat();steps=[];boost=jumpV=0;sprint=false;$('sprint').setAttribute('aria-pressed',false)
   Object.assign(me,{zone:0,seat:null,y:0,floor:0,emote:0,move:0,inField:true,playground:mode!=='hide'})
@@ -776,14 +778,14 @@ const games=createGames({visit:visitCourt,me,net:()=>net,others:()=>others,race,
  },
  restore(saved){
   close();unlock();snowballs.clear();others.clear();steps=[];jumpV=0
-  setCrouch(false);Object.assign(me,saved.pose,{inField:false,playground:false,motion:null,move:0,y:saved.pose.floor||0,emote:0})
+  setStance();Object.assign(me,saved.pose,{inField:false,playground:false,motion:null,move:0,y:saved.pose.floor||0,emote:0})
   const [a,b,c,d,e]=saved.view
   third=c;shoulder=d;lens=e;aim(a,b);updateMode()
   resetChat();notes=saved.notes
   $('interact').hidden=true;dirty=true
  },
  place(pos,spawn){
-  setCrouch(!!pos.crouch)
+  setStance(pos.crawl?'crawl':pos.crouch?'crouch':'')
   Object.assign(me,{x:pos.x,y:pos.y,floor:pos.floor||0,z:pos.z,a:pos.a,move:0,motion:null})
   if(spawn){aim(angle(PI-pos.a),-.08);stop()}
   jumpV=0;dirty=true
@@ -829,7 +831,7 @@ function prompt(){
   for(let s of seats){
    if([...others.values()].some(g=>g.seat===s.seat))continue
    near(s.x,s.z,1.76,'Sit down',()=>{
-    setCrouch(false);seatOrigin=[me.x,me.z];Object.assign(me,s);me.move=0;me.emote=0;aim(-s.a+.18,-.17);dirty=true;net.poke()
+    setStance();seatOrigin=[me.x,me.z];Object.assign(me,s);me.move=0;me.emote=0;aim(-s.a+.18,-.17);dirty=true;net.poke()
    })
   }
   if(me.zone){
@@ -895,7 +897,7 @@ function walk(dt,t,aiming=false){
  if(me.seat&&(r||f))stand()
  if(aiming){me.a=angle(PI-targetYaw);me.emote=0}
  let ice=onRink(me)
- const pace=me.crouch?(running?4.15:2.35):(running?7.5:3.6)
+ const pace=me.crawl?(running?2.55:1.65):me.crouch?(running?4.15:2.35):(running?7.5:3.6)
  const speed=min(me.inField?9:14.3,pace*(boost>t?1.31:1)*(ice?1.45:1))/max(1,hypot(f,r))
  let push=ice?1-Math.exp(-dt*2.1):1
  vx+=((f*sin(yaw)+r*cos(yaw))*speed-vx)*push
@@ -1076,7 +1078,7 @@ function updateLabels(){
   let talk=talking.get(p.id)
   let first=p===me&&!third||p.id===boom?.closeView
   if(first&&!talk)continue
-  let point=first?[innerWidth/2,innerHeight*.42,1]:project(p.x-cam[0],p.y-.36*(p.motion?.duck||0)+(p.seat?1.88:2.11)*stature(p.outfit)-cam[1],cam[2]-p.z,focal(innerWidth,innerHeight),innerWidth,innerHeight)
+  let point=first?[innerWidth/2,innerHeight*.42,1]:project(p.x-cam[0],p.y-.36*(p.motion?.duck||0)-1.17*(p.motion?.crawl||0)+(p.seat?1.88:2.11)*stature(p.outfit)-cam[1],cam[2]-p.z,focal(innerWidth,innerHeight),innerWidth,innerHeight)
   if(!point||point[0]<0||point[0]>innerWidth||point[1]<0||point[1]>innerHeight||point[2]<innerHeight*.032)continue
   if(p!==me&&!talk&&others.size>10&&hypot(p.x-me.x,p.z-me.z)>8)continue
   if(p!==me&&!me.zone){
@@ -1264,7 +1266,7 @@ window.onkeydown=e=>{
   if(!e.repeat){
    if(e.code==='Escape')race.leave()
    if(e.code==='Space'){e.preventDefault();race.jump()}
-   if(e.code==='KeyV'||e.code==='KeyC')camera()
+   if(e.code==='KeyQ')camera()
    if(e.code==='KeyM')$('music').click()
    if(e.code==='KeyF'&&document.fullscreenEnabled)$('full').click()
   }
@@ -1285,8 +1287,7 @@ window.onkeydown=e=>{
  if(!e.repeat){
   if(e.code==='KeyR'&&!photo)games.menu()
   if(e.code==='KeyP')photoMode()
-  if(e.code==='KeyC')camera()
-  if(e.code==='KeyV')camera(shoulder?'Third person':'Shoulder')
+  if(e.code==='KeyQ')camera()
   if(e.code==='KeyX')swap()
   if(e.code==='Equal')zoom(dist-.4)
   if(e.code==='Minus')zoom(dist+.4)
@@ -1294,8 +1295,9 @@ window.onkeydown=e=>{
   if(e.code==='KeyF'&&document.fullscreenEnabled)$('full').click()
   if(e.code==='Home')home()
   if(!photo){
-   if(e.code==='KeyZ')toggleCrouch()
-   if(e.code==='KeyQ')snowballs.begin('key')
+   if(e.code==='KeyC')toggleStance('crouch')
+   if(e.code==='KeyV')toggleStance('crawl')
+   if(e.code==='KeyT')snowballs.begin('key')
    if(e.code==='KeyE'){if(games.active())games.interact();else{prompt();action?.fn()}}
    if(e.code==='KeyB')emotes()
    if(e.code==='Enter')chat()
@@ -1308,7 +1310,7 @@ window.onkeydown=e=>{
 }
 window.onkeyup=e=>{
  keys.delete(e.code)
- if(e.code==='KeyQ')snowballs.end('key')
+ if(e.code==='KeyT')snowballs.end('key')
  if(e.code==='KeyE')games.release()
 }
 window.onblur=stop

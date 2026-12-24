@@ -11,8 +11,9 @@ const round=(v,a,b)=>Math.round(clamp(v,a,b)*100)/100
 function player(q){
  const zone=int(q.zone,8),outfit=Array.isArray(q.outfit)?q.outfit:[]
  const seat=typeof q.seat==='string'&&/^[0-8]-(?:[0-9]|1[0-4])$/.test(q.seat)&&q.seat.startsWith(zone+'-')?q.seat:null
+ const grounded=!seat&&!(q.y>(q.floor||0)+.001)
  return {x:round(q.x,-42,42),z:round(q.z,-72,64),a:round(q.a,-7,7),y:round(q.y,0,2.95),floor:seat?0:round(q.floor,0,round(q.y,0,2.95)),
-  zone,seat,crouch:!seat&&q.crouch===true&&!(q.y>(q.floor||0)+.001),move:int(q.move,2),emote:int(q.emote,6),
+  zone,seat,crouch:grounded&&q.crouch===true&&q.crawl!==true,crawl:grounded&&q.crawl===true,move:int(q.move,2),emote:int(q.emote,6),
   outfit:[1,5,5,6,5,5,5,5,4,3,4,8,2,5].map((limit,i)=>int(outfit[i]??(i===12?1:0),limit))}
 }
 const key=()=>crypto.randomUUID().replaceAll('-','')
@@ -78,7 +79,7 @@ export async function api(req,db){
   }
   else if(now-me.posted<(kind==='ball'?650:1100))error='Give it a moment before sending again.'
   else if(['chat','wish','gift','ball','build','decor','switch','tree','report'].includes(kind)){
-   if(kind==='ball')body=JSON.stringify([snapshot.x,snapshot.z,clamp(msg.angle,-7,7),snapshot.zone,Number.isFinite(msg.range)?round(msg.range,3,20):12,snapshot.y,snapshot.crouch])
+   if(kind==='ball')body=JSON.stringify([snapshot.x,snapshot.z,clamp(msg.angle,-7,7),snapshot.zone,Number.isFinite(msg.range)?round(msg.range,3,20):12,snapshot.y,snapshot.crouch,snapshot.crawl])
    if(kind==='build')body='snow'
    if(kind==='tree')body='glow'
    if(kind==='decor'||kind==='switch')body=JSON.stringify([snapshot.zone,int(msg.choice,3)])
@@ -123,6 +124,6 @@ export async function api(req,db){
  const play=await matchSync(sql,room,matches,guests,id,data.game,now,race.heat)
  guests=play.guests
  // Send a compact numeric pose, with a small outfit code and the identity on each snapshot.
- const players=data.compact?guests.map(p=>[p.id,p.name,p.zone,p.x,p.y,p.z,p.a,p.move,p.emote,p.seat,p.outfit.join(''),p.seen,+!!p.crouch,p.floor||0]):guests
+ const players=data.compact?guests.map(p=>[p.id,p.name,p.zone,p.x,p.y,p.z,p.a,p.move,p.emote,p.seat,p.outfit.join(''),p.seen,p.crawl?2:+!!p.crouch,p.floor||0]):guests
  return json({now,games:play.games,match:play.match,guests:players,events,shared,heat:race.heat,error:play.error||error||race.error,occupied:!!write&&!!snapshot.seat&&!result.pop().meta.changes})
 }

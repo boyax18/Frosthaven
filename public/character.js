@@ -521,7 +521,12 @@ export function character(p,time,scene,light,tools){
  const a=pose.angle??p.a,f=local(p.x,p.y,p.z,a)
  const spine=local(...f(pose.sway,hip,0),a+twist)
  const breath=.005*sin(clock*2.16)
- const body=(x,y,z)=>spine(x+y*roll,y+breath*max(0,y)-x*roll-girl*.03*max(0,y),z+lean*y)
+ // Rotate the spine and clothing together around the hips. Keep the head facing forward.
+ const tilt=1.23*pose.crawl,up=cos(tilt),forward=sin(tilt)
+ const body=(x,y,z)=>{
+  const height=y+breath*max(0,y)-x*roll-girl*.03*max(0,y)
+  return spine(x+y*roll,height*up-z*forward,z*up+height*forward+lean*y)
+ }
  const right=[cos(a),0,-sin(a)],front=[sin(a),0,cos(a)]
  const ctx={...tools,...modeler(tools,p,scene,light),right,front,pose,p,girl,skin,hair:color(2,hair),style,
   shape,faceIndex,iris,handTone:color(1,skin),portrait:scene.portrait&&!scene.icon,icon:scene.icon,

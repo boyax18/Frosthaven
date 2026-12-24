@@ -159,3 +159,12 @@ test('cabin door changes are visible in the same room, including late arrivals, 
  result=await call({...a,op:'sync',state:{zone:5,x:0,z:2.9},msg:{...door,open:false}})
  assert.deepEqual(JSON.parse(result.events.at(-1).content),[5,false])
 })
+
+test('park sync distinguishes crawl, duck and airborne players in the compact pose',async()=>{
+ const call=fixture(),a=await call({op:'join',name:'Fern'})
+ for(const [stance,expected] of [[{crawl:true},2],[{crouch:true},1],[{crawl:true,y:.4},0],[{},0]]){
+  await tick()
+  const result=await call({...a,op:'sync',state:{x:0,y:0,z:8,...stance},compact:true},true)
+  assert.equal(result.guests.find(g=>g[0]===a.id)[12],expected)
+ }
+})

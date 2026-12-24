@@ -8,7 +8,8 @@ export function ease(x,y,rate,dt){
 export function orbit(player,world,view,dt,previous){
  const {x,z,zone,seat,y}=player
  const {yaw,pitch,distance,side}=view
- const drop=.36*(player.motion?.duck??+!!player.crouch)
+ const crawl=player.motion?.crawl??+!!player.crawl
+ const drop=.36*(player.motion?.duck??+!!player.crouch)+(view.first?1.17:.67)*crawl
  const pivot=(seat?1.09:1.46-drop)+y*.84
  if(view.first)return {eye:[x,(seat?.677+.683*stature(player.outfit):1.66*stature(player.outfit)-drop)+y,z],angle:pitch,arm:0,offset:0}
  const goal=min(zone?3.05:8,distance*(side?.6:1))
@@ -34,7 +35,7 @@ export function orbit(player,world,view,dt,previous){
  const arm=min(limit,ease(previous?.arm??limit,limit,7.6,dt))
  const squeeze=clamp(1-arm/(side?2.52:2.88),0,1)
  const lift=squeeze*squeeze*(3-2*squeeze)
- const desired=pivot-arm*tan(pitch)
+ const desired=pivot-arm*tan(pitch-.21*crawl)
  const minHeight=.42+(pivot+1.45-.42)*clamp((2.19-arm)/1.10,0,1)
  const height=clamp(desired*(1-lift)+(pivot+1.91)*lift,minHeight,zone?3.38:9)
  const angle=atan2(pivot-height,max(.001,arm))

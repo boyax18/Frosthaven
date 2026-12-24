@@ -130,3 +130,23 @@ test('crouching lowers hips, bends knees, permits walking and eases back to stan
  for(let n=0;n<40;n++)updatePose(p,1/60)
  assert.equal(p.motion.duck,0)
 })
+
+test('crawl lowers the hips, alternates reach and clears on jumping',()=>{
+ const p={...player(),crawl:true},prints=[]
+ updatePose(p,0)
+ for(let frame=1;frame<=45;frame++){
+  p.z-=1.65/60
+  updatePose(p,1/60,prints)
+ }
+ const pose=bodyPose(p,.75)
+ assert.equal(pose.crawl,1)
+ assert.equal(pose.duck,0)
+ assert.ok(pose.hip<.27&&pose.hip>.21)
+ assert.equal(prints.length,0)
+ const a={...pose,swing:1},b={...pose,swing:-1}
+ assert.ok(legPose(a,1).kneeZ>legPose(b,1).kneeZ)
+ assert.ok(armPose(a,-1).hand[1]>armPose(b,-1).hand[1])
+ p.y=.45
+ for(let i=0;i<40;i++)updatePose(p,1/60)
+ assert.equal(p.motion.crawl,0)
+})
