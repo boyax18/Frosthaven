@@ -588,7 +588,7 @@ function sendChat(dismiss=false){
 }
 function emotes(){
  let p=dialog('emotes','Emotes')
- ;['Wave','Dance','Clap','Laugh','Bow'].forEach((v,i)=>btn(p,v,()=>{if(me.crawl)setStance();me.emote=i+1;emoteEnd=performance.now()+3800;me.a=angle(-yaw);close();net.poke()},'row'))
+ ;['Wave','Dance','Clap','Laugh','Bow'].forEach((v,i)=>btn(p,v,()=>{if(me.crawl)setStance();me.emote=i+1;emoteEnd=performance.now()+3800;close();net.poke()},'row'))
 }
 $('emote').onclick=togglePanel(['emotes'],emotes)
 function travel(x,z,face,elevation=.02){
