@@ -432,6 +432,17 @@ function outerwear(ctx,body,angle){
 function arms(ctx,side,body){
  const {cut,pose,girl,jacket,detail,tube,trim,right,front,beam}=ctx
  const target=armPose(pose,side)
+ if(ctx.p.eyeBody&&!pose.gesture){
+  // Rest the wrists ahead of the hips. Keep the regular animation for
+  // seated poses, jumping and gestures.
+  const weight=(1-pose.fold)*(1-pose.crawl)*(1-pose.tuck)
+  const swing=side*pose.swing
+  // Plant the hands closer together while crawling beneath the camera.
+  target.hand[0]-=side*.055*pose.crawl
+  target.elbow[0]-=side*.04*pose.crawl
+  target.elbow=lerp(target.elbow,[side*.241,.188+.05*pose.run,.057-.089*swing],weight)
+  target.hand=lerp(target.hand,[side*.225,.008+.066*pose.duck+.12*pose.run,.282-.167*swing],weight)
+ }
  const fit=(girl?.912:1)*ctx.shape.shoulder,coat=cut===0
  const sh=body(side*(cut===3?.183:.195)*fit,.456,.003)
  const toWorld=([x,y,z])=>{
@@ -551,6 +562,9 @@ export function character(p,time,scene,light,tools){
   outerwear(ctx,fit,a+twist)
   for(const side of sides)arms(ctx,side,body)
  }
+ // The camera sits above the shoulder yoke. The head is still drawn on
+ // the separate shadow caster and on every other client's avatar.
+ if(p.eyeBody)return
  const face=faceIndex===8?portrait(ctx,h):sculpt(ctx,h)
  ctx.form((x,y,z)=>fit(x*(cut===3?.75:1),y,z*(cut===3?.74:1)),[[.492,.09,.077],[.538,.083,.071],[.578,.065,.065,.013,0,.82],[.612,.048,.053,.014,0,.79],[.653,.045,.052,.014,0,.67],[.716,.054,.057,.007,0,.58]],mul(face,.92),0,18)
  hairAndHat(ctx,h)

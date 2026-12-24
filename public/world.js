@@ -825,8 +825,8 @@ export function liveMesh(players,scene,t){
    sphere([12.66+.247*y*sin(i),6.56+y,11.61],.079+.076*y,[103,108,135],5)
   }
  }
- // A first-person player still blocks light. Build a low-detail body
- // for projection only, then discard its triangles before the colour pass.
+ // The first-person shadow keeps the head and the player's true world pose.
+ // The visible body follows the camera without changing shared movement.
  function actor(player,shadowOnly){
   const zone=player.zone||0
   const p={...player,air:Math.max(0,player.y-(player.floor||0)),
@@ -846,7 +846,19 @@ export function liveMesh(players,scene,t){
    if(!shadowOnly)placeRoom(buf.subarray(0,len),start,doors[zone-1])
    placeRoom(shadowMesh(),shadowStart,doors[zone-1])
   }else if(!shadowOnly&&scene.quality!=='Low')reflect(p,scene.eye,start,len)
-  if(shadowOnly)len=start
+  if(shadowOnly){
+   len=start
+   const view=scene.bodyView
+   if(!view||view.pitch>-.12&&!p.emote&&!p.crawl)return
+   const [cx,,cz]=lighting.eye
+   const body={...p,eyeBody:true,full:true,distant:false,
+    x:cx-view.reach*sin(view.a),z:cz-view.reach*cos(view.a),a:view.a,
+    motion:p.motion?{...p.motion,angle:view.a}:undefined}
+   character(body,t,lighting,light,modelTools)
+   fitHeight(body,start)
+   lightCloth(start,light,zone,scene.homes?.[zone]?.on??scene.on)
+   if(zone)placeRoom(buf.subarray(0,len),start,doors[zone-1])
+  }
  }
  if(scene.first)actor(scene.first,true)
  for(const player of players)actor(player,false)
@@ -878,6 +890,9 @@ export function liveMesh(players,scene,t){
 
 // Sample the same snow mesh used by the path so boot marks follow snowbanks.
 function isIce(x,z){if(activeStage)return false;return racingIce(x,z)||(x/4.8)**2+((z+15)/3.76)**2<.99}
+export function bootHeight(p){
+ return p.zone||p.floor||p.seat||p.playground?0:ground(p.x,p.z)
+}
 function ground(x,z){
  if(activeStage||z>19.8&&abs(x)>4.05&&abs(x)<6.7||z>28)return 0
  if(z>0||abs(x)>4)for(const d of doors){

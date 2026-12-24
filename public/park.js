@@ -8,7 +8,7 @@ import {orbit,ease} from './camera.js'
 import './icons.js'
 import {createVoice} from './voice.js'
 import {ParkSession} from './network.js'
-import {build,liveMesh,palette,cabinObstacles,cabinSeats,cabinPoint} from './world.js'
+import {build,liveMesh,palette,cabinObstacles,cabinSeats,cabinPoint,bootHeight} from './world.js'
 import {paintSign,hitsSign,present,message,qrLabel} from './gifts.js'
 import {renderer} from './renderer.js'
 const $=s=>document.getElementById(s),canvas=$('park'),sky=$('sky'),flakes=$('flakes')
@@ -77,7 +77,10 @@ function skyPaint(heading=yaw){
 }
 function focal(w,h){
  const space=(!showcase()&&third)?(me.zone?.67:boom?.arm<3.15?.76+.24*clamp((boom.arm-1.45)/1.7,0,1):1):1
- return Math.min(h*.913,w*1.71)*lens*space
+ // Allow room for both hands on narrow screens when looking down.
+ const down=third||showcase()?0:clamp((-shownPitch-.44)/.78,0,1)
+ const spread=.76+.33*(me.motion?.crawl||0)
+ return Math.min(h*.913,w*(1.71-spread*down))*lens*space
 }
 let particles=Array.from({length:4900},()=>[Math.random()*36,Math.random()*18,Math.random()*36,.5+Math.random(),Math.random()*T])
 const wrap=(n,m)=>n-m*Math.floor(n/m)-m*.5
@@ -968,6 +971,23 @@ function cameraPosition(t,height){
  const aiming=snowballs.charging()
  boom=followCamera(me,games.active()?grounds[games.game().mode]:world,{yaw,pitch:aiming&&third?min(-.17,pitch):pitch,distance:dist,side:aiming&&third?hand:shoulder,first:!third},reduced?1:dt,boom)
  cam=boom.eye;shownPitch=boom.angle
+ if(!third){
+  // Lean forward to see over the chest. Keep the eye on the player's
+  // side of a wall even when there is no room to lean.
+  const reach=eyeReach(me),sx=sin(yaw),cz=cos(yaw)
+  for(let n=1;n<=6;n++){
+   const x=me.x+reach*sx*n/6,z=me.z-reach*cz*n/6
+   if(!clearAt(x,z))break
+   cam[0]=x;cam[2]=z
+  }
+  // The crouch and crawl offsets scale with the rest of the skeleton.
+  const drop=.36*(me.motion?.duck||0)+1.17*(me.motion?.crawl||0)
+  cam[1]+=bootHeight(me)+drop*(1-stature(me.outfit))
+ }
+}
+function eyeReach(player){
+ const q=player.motion
+ return .244+.137*(q?.duck||0)+.425*(q?.crawl||0)+.047*(q?.weight||0)
 }
 // Only draw across an open threshold. Room coordinates stay local for
 // collision, input and networking. The depth buffer masks the walls.
@@ -1063,7 +1083,9 @@ function render(moving,t){
   defocused=engine.gpu?null:skyCtx.getImageData(0,0,W,H).data
   backgroundKey=skyKey
  }else if(!closeUp){backgroundKey='';defocused=null}
- const live=liveMesh(actors,{zone,quality,preview:show,portrait:closeUp,first:!show&&!third&&!games.watching()&&!race.watching()&&!race.podium()?me:null,eye,direction:[viewRot[0],viewRot[1],W/(2*F)],...homes[zone],found,steps:steps.filter(s=>t-s.at<28000),...volley,match:games.game()?.mode,homes,build:buildCount},t*.001)
+ const first=!show&&!third&&!games.watching()&&(!games.active()||games.player()?.visible)&&!race.watching()&&!race.podium()?me:null
+ const bodyView=first&&!race.active()&&boom?{a:PI-yaw,reach:eyeReach(me),pitch:shownPitch}:null
+ const live=liveMesh(actors,{zone,quality,preview:show,portrait:closeUp,first,bodyView,eye,direction:[viewRot[0],viewRot[1],W/(2*F)],...homes[zone],found,steps:steps.filter(s=>t-s.at<28000),...volley,match:games.game()?.mode,homes,build:buildCount},t*.001)
  engine.draw(W,H,F,eye,viewRot,moving,live,closeUp||!!zone&&!homes[zone].swing,defocused)
  dirty=false
 }
@@ -1258,7 +1280,7 @@ function look(dx,dy){
  if(race.active())return
  if(showcase()){turntable-=dx*.012;dirty=true;return}
  targetYaw=angle(targetYaw+dx*.0034*sensitivity/lens)
- targetPitch=clamp(targetPitch-dy*.0034*sensitivity/lens,third?-.93:-1.32,third?.66:1.4)
+ targetPitch=clamp(targetPitch-dy*.0034*sensitivity/lens,third?-.93:-1.54,third?.66:1.4)
  dirty=true
 }
 $('snow').setAttribute('aria-pressed',snow)

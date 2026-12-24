@@ -309,3 +309,28 @@ test('every open cabin has a clear sightline between the hearth and the park in 
   homes[id].swing=0
  }
 })
+
+test('looking down draws both hands, clothes and boots without hiding the full shadow or rotating the shared pose',()=>{
+ const outfit=defaults[0].slice()
+ outfit[9]=2
+ const p={id:'viewer',zone:0,x:0,y:0,z:12,a:.35,outfit}
+ const bodyView={a:Math.PI,reach:.244,pitch:-1.54}
+ const scene={zone:0,quality:'Low',steps:[],balls:[],found:new Set(),build:0,eye:[0,1.66,11.756],first:p}
+ updatePose(p,0)
+ const forward=liveMesh([],{...scene,bodyView:{...bodyView,pitch:0}},.6)
+ const start=forward.length,shadow=forward.shadows.slice()
+ assert.ok(shadow.length>0)
+ const frame=liveMesh([],{...scene,bodyView},.6)
+ assert.deepEqual(frame.shadows,shadow)
+ assert.equal(p.motion.angle,p.a)
+ const body=frame.subarray(start),tiles=new Set(),hands=new Set()
+ assert.ok(body.every(Number.isFinite))
+ for(let i=0;i<body.length;i+=9){
+  const [x,y,z]=body.subarray(i,i+3),tile=body[i+8]
+  tiles.add(tile)
+  if(tile===22&&y>.65&&y<1.1&&z<p.z-.2)hands.add(Math.sign(x))
+ }
+ assert.deepEqual(hands,new Set([-1,1]))
+ for(const tile of [19,21,22])assert.ok(tiles.has(tile),'missing clothing '+tile)
+ for(const tile of [14,15,20,28,29,31])assert.ok(!tiles.has(tile),'head in first person '+tile)
+})
